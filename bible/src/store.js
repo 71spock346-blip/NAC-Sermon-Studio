@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS = {
   translation: 'kjv',
   compare: '',
   beside: '',             // BibleSA version shown next to the text ('AFR83'), or ''
+  saBible: 'AFR83',       // the Afrikaans Bible the "Read in Afrikaans on BibleSA" links open: its BibleSA code (biblesa.js)
   bookLang: 'en',
   uiLang: 'en',           // language of the interface: 'en' or 'af' (i18n.js); the switch also sets bookLang and aiLang
   fontSize: 'm',

@@ -15,6 +15,7 @@
  */
 import { state, cacheGet, cachePut, getText, textCount } from './store.js';
 import { t } from './i18n.js';
+import { BY_ID } from './books.js';   // which books are Apocrypha, for the BibleSA links
 
 const API = 'https://api.scripture.api.bible/v1';
 const YV = 'https://api.youversion.com/v1';
@@ -24,9 +25,12 @@ export const BUILT_IN = {
   web: { id: 'web', short: 'WEB', name: 'World English Bible with Deuterocanon', lang: 'en', builtin: true },
 };
 
-/* Where to read the licensed Bibles when there is no key: YouVersion, BibleSA
-   (the Bible Society of South Africa's own site) and BibleGateway deep links,
-   opened in the browser. */
+/* Where to read the licensed Bibles when there is no key: BibleSA (the Bible
+   Society of South Africa's own free site, which carries the Afrikaans Bibles;
+   `sa` is its code for the version), YouVersion and BibleGateway deep links,
+   opened in the browser. The Society does not license its Afrikaans text to
+   other apps (its answer of 2026-12-03) and asks for links to BibleSA instead,
+   so the Afrikaans Bibles are read there: bibleSaUrl below, biblesa.js. */
 export const EXTERNAL = [
   { id: 'nkjv', label: 'NKJV', name: 'New King James Version', holder: 'Thomas Nelson', lang: 'en', you: { v: 114, abbr: 'NKJV' }, gateway: 'NKJV' },
   { id: 'afr83', label: 'AFR83', name: 'Afrikaans 1983-vertaling', holder: 'Bybelgenootskap van Suid-Afrika', lang: 'af', you: { v: 6, abbr: 'AFR83' }, sa: 'AFR83' },
@@ -360,9 +364,34 @@ export function youVersionUrl(ext, book, chapter, verse) {
   return `https://www.bible.com/bible/${ext.you.v}/${book}.${chapter}${v}.${ext.you.abbr}`;
 }
 
-/** https://www.biblesa.co.za/bible/AFR83/PSA.23 */
-export function bibleSaUrl(ext, book, chapter) {
-  return `https://www.biblesa.co.za/bible/${ext.sa}/${book}.${chapter}`;
+/*
+ * BibleSA has no Apocrypha in the 1983 and 2020 Bibles, but the 2020
+ * edition with the Deuterocanonical books (AFR20DC) carries these seven, so
+ * their chapters link there whatever version is chosen. For a book BibleSA
+ * lacks it shows Genesis 1 without a word, which would only mislead, so the
+ * other Apocrypha get no link at all (bibleSaUrl gives null).
+ */
+export const SA_DEUTERO = { TOB: 'AFR20DC', JDT: 'AFR20DC', ESG: 'AFR20DC', WIS: 'AFR20DC', SIR: 'AFR20DC', BAR: 'AFR20DC', '1MA': 'AFR20DC', '2MA': 'AFR20DC' };
+
+/** The Afrikaans Bible the BibleSA links open: the one chosen in Settings (its BibleSA code, 'AFR83' by default), as an entry of EXTERNAL. */
+export function saVersion(code = state.settings.saBible) {
+  return EXTERNAL.find(x => x.sa && x.sa === code) || EXTERNAL.find(x => x.id === 'afr83');
+}
+
+/**
+ * The address of a chapter or verse on BibleSA, in the form the Bible
+ * Society gave: https://www.biblesa.co.za/af/bybel/AFR83/MAT.18.21 (version,
+ * then the book's code as books.js has it, the chapter and, when there is
+ * one, the verse; the page shows the whole chapter). `ext` is an entry of
+ * EXTERNAL or a BibleSA version code. Null for a version BibleSA does not
+ * carry and for a book it lacks (see SA_DEUTERO).
+ */
+export function bibleSaUrl(ext, book, chapter, verse) {
+  let code = typeof ext === 'string' ? ext : ext && ext.sa;
+  if (!code || !book || !chapter) return null;
+  const b = BY_ID[book];
+  if (b && b.group === 'ap') { code = SA_DEUTERO[book]; if (!code) return null; }
+  return `https://www.biblesa.co.za/af/bybel/${code}/${book}.${chapter}${verse ? '.' + verse : ''}`;
 }
 
 export function bibleGatewayUrl(refText, version) {

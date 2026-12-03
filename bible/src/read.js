@@ -20,6 +20,7 @@ import { langOf } from './ai.js';
 import { line as hymnLine } from './hymns.js';   // the hymns of the service under the service line, as the cue card has them
 import { findRefs, quoteOf, langCode, sourceOrder, gather } from './verses.js';   // the verses the sermon names: a tap on the reference shows its words
 import { sources, versesFrom } from './bible.js';
+import * as SA from './biblesa.js';   // "Read in Afrikaans on BibleSA ↗" beside the text word and in each verse's box
 
 /**
  * The sermon in reading order, from the boxes of the preparation or, with
@@ -154,6 +155,7 @@ export function verseBox(quotes, s, { open = false } = {}) {
     el('b', { class: 'verse-ref', text: formatRef(q, state.settings.bookLang) }), ' ',
     q.text,
     q.short && q.short !== own ? el('span', { class: 'verse-src', text: ` (${q.short})` }) : null,
+    ' ', SA.link(q, { shown: q.short || own, cls: 'sa-link small' }),   // the same verse in Afrikaans on BibleSA (biblesa.js)
   ])));
 }
 
@@ -282,7 +284,7 @@ function head(art, s, { ref = '', title = '', theme = '', core = '', thread = ''
   if (serviceLine(s)) art.append(el('p', { class: 'read-svc', text: serviceLine(s) }));
   const hymns = hymnLine(s, langOf(s), { titles: false });
   if (hymns) art.append(el('p', { class: 'read-hymns', text: hymns }));
-  if (ref) art.append(el('p', { class: 'read-ref', text: ref + (s.translation ? `  (${s.translation})` : '') }));
+  if (ref) art.append(el('p', { class: 'read-ref' }, [ref + (s.translation ? `  (${s.translation})` : ''), ' ', SA.link(s.ref, { shown: s.translation })]));   // and the same verses in Afrikaans on BibleSA (biblesa.js)
   if (String(s.text || '').trim()) art.append(el('blockquote', { class: 'read-word' }, paras(s.text)));
   if (title) art.append(el('h1', { text: title }));
   if (String(theme || '').trim()) art.append(el('p', { class: 'read-theme', text: theme.trim() }));

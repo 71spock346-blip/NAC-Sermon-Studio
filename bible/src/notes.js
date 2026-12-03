@@ -28,6 +28,7 @@ import { state, saveNote, deleteNote } from './store.js';
 import * as AI from './ai.js';
 import * as Speech from './speech.js';
 import * as Say from './say.js';
+import * as SA from './biblesa.js';   // the note's verses in Afrikaans on BibleSA, a pill in the head
 
 export const KINDS = [
   ['thought', 'Thought'],
@@ -296,6 +297,7 @@ export function card(n, onChange) {
       el('div', { class: 'note-head' }, [
         el('a', { class: 'ref', href, text: refLabel(n) }),
         el('span', { class: 'pill kind ' + n.kind, text: kindLabel(n.kind) }),
+        SA.link(refOf(n), { short: true, cls: 'pill sa-pill' }),   // the same verses in Afrikaans on BibleSA (biblesa.js)
         ...(n.tags || []).map(tag => el('span', { class: 'pill', text: '#' + tag })),
       ]),
       ...[

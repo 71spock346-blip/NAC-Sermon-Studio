@@ -157,13 +157,15 @@ function translationsSection(container) {
   const trans = section(t('Translations'), [
     el('p', { class: 'small' }, [
       t('The King James Version (with the Apocrypha) and the World English Bible are built in and work offline. '),
-      t('The NKJV and the Afrikaans Bibles are copyrighted, so they are read live from a licensed service with your own free key: '),
+      t('The Afrikaans Bibles are read on BibleSA, the Bible Society of South Africa\'s free site (see below). '),
+      t('The NKJV is copyrighted too and is read live from a licensed service with your own free key: '),
       el('a', { href: 'https://scripture.api.bible', target: '_blank', rel: 'noopener', text: 'API.Bible' }), t(' or the '),
       el('a', { href: 'https://platform.youversion.com', target: '_blank', rel: 'noopener', text: 'YouVersion Platform' }),
       t('. A key stays on this device: it is not in any backup and not shared.'),
     ]),
   ]);
   container.append(trans);
+  bibleSaSection(trans);
 
   providerSection(trans, {
     title: 'API.Bible',
@@ -334,6 +336,25 @@ function aboutSection(container) {
 }
 
 /** Versions the person pastes in chapter by chapter, with their own save file. */
+/*
+ * The Afrikaans Bible the "Read in Afrikaans on BibleSA" links open
+ * (biblesa.js). The Bible Society of South Africa does not license its text
+ * to other apps and asked for links to BibleSA instead (2026-12-03), so the
+ * app links every Bible reference there and keeps none of the text.
+ */
+function bibleSaSection(container) {
+  const options = Bible.EXTERNAL.filter(x => x.sa).map(x => [x.sa, x.label]);
+  const example = el('a', { target: '_blank', rel: 'noopener' });   // one link to try, in the version chosen
+  const drawExample = () => { const x = Bible.saVersion(); example.href = Bible.bibleSaUrl(x, 'MAT', 18, 21); example.textContent = t('Matthew 18:21 in the {label} ↗', { label: x.label }); };
+  const pick = seg(options, Bible.saVersion().sa, async v => { await saveSetting('saBible', v); drawExample(); toast(t('The BibleSA links now open the {label}.', { label: Bible.saVersion(v).label })); }, { block: true, label: t('Afrikaans Bible on BibleSA') });
+  drawExample();
+  container.append(
+    el('h3', { class: 'sub', text: t('Afrikaans on BibleSA') }),
+    el('p', { class: 'small', text: t('The Bible Society of South Africa does not allow its Afrikaans Bibles to be copied into other apps, but welcomes links to BibleSA, its free Bible site. So wherever the app shows a Bible reference, a link "Read in Afrikaans on BibleSA" opens the same passage there in a new tab; come back to the app when you are done. Choose which Afrikaans Bible those links open:') }),
+    el('div', { class: 'f' }, [pick, el('span', { class: 'hint muted small' }, [t('For example '), example, '.'])]),
+  );
+}
+
 function myTextsSection(container) {
   const S = state.settings;
   const rows = Bible.EXTERNAL.map(x => {

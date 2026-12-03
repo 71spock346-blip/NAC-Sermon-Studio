@@ -66,7 +66,8 @@ function cleanVerse(s) {
 
 /** Where the person can read this chapter to copy it from. */
 function readAt(ext, book, chapter) {
-  return ext.sa ? { name: 'BibleSA', url: Bible.bibleSaUrl(ext, book, chapter) } : { name: 'YouVersion', url: Bible.youVersionUrl(ext, book, chapter) };
+  const sa = Bible.bibleSaUrl(ext, book, chapter);   // null for a book BibleSA lacks (an Apocrypha book in the 1983 Bible)
+  return sa ? { name: 'BibleSA', url: sa } : { name: 'YouVersion', url: Bible.youVersionUrl(ext, book, chapter) };
 }
 
 /** The card shown in the reader when a chapter of a pasted version is not there yet: Open on the site, and Paste, which takes the chapter from the clipboard (pasteFromClipboard). */

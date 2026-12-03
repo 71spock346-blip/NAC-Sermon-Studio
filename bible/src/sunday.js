@@ -42,6 +42,7 @@ import * as AI from './ai.js';
 import { numbers as hymnNumbers } from './hymns.js';   // the hymns of the service, by number, on the card
 import { packSheet, packLine } from './pack.js';   // the Sunday pack: the cue cards and the altar card as one PDF, printed in one go
 import * as Apostle from './apostle.js';   // a Sunday an Apostle holds with his own word
+import * as SA from './biblesa.js';   // "Read in Afrikaans on BibleSA ↗" under the text word
 
 const DAY = 86400000;
 const noon = date => new Date(date + 'T12:00:00');
@@ -130,6 +131,12 @@ function stateLine(s) {
   ]);
 }
 
+/** Under the text word: the same verses in Afrikaans on BibleSA, the Bible Society's site (biblesa.js); nothing while there is no reference. */
+function saLine(s) {
+  const a = SA.link(s.ref, { shown: s.translation });
+  return a ? el('div', { class: 'sunday-sa' }, a) : null;
+}
+
 /** The card of the next service: when and where, the text word, the title, how far the preparation is, and the buttons. */
 function card(x, past, redraw) {
   const s = x.s;
@@ -144,6 +151,7 @@ function card(x, past, redraw) {
     el('div', { class: 'sunday-when' }, [el('b', { text: longDate(x.date) }), el('span', { class: 'pill day' + (past ? ' past' : ''), text: daysWord(x.date) })]),
     where.length ? el('div', { class: 'muted small sunday-where', text: where.join(' · ') }) : null,
     el('div', { class: 'sunday-ref', text: refText(x.as) || t('No text word yet') }),
+    saLine(x.as),
     title ? el('p', { class: 'sunday-title', text: title }) : null,
     s && hymnNumbers(s) ? el('div', { class: 'muted small sunday-hymns', text: t('Hymns {list}', { list: hymnNumbers(s) }) }) : null,
     s ? stateLine(s) : el('div', { class: 'sunday-state' }, [el('span', { class: 'pill status', text: t('Not started yet') })]),
@@ -169,6 +177,7 @@ function apostleCard(x, past, redraw) {
     el('div', { class: 'sunday-when' }, [el('b', { text: longDate(x.date) }), el('span', { class: 'pill day' + (past ? ' past' : ''), text: daysWord(x.date) })]),
     el('div', { class: 'muted small sunday-where', text: [s.congregation, t(s.occasion || 'Sunday divine service')].filter(Boolean).join(' · ') }),
     el('div', { class: 'sunday-ref', text: refText(s) || Apostle.whoServes(s) }),
+    saLine(s),
     el('p', { class: 'sunday-title', text: Apostle.apostleLine(s) }),
     el('div', { class: 'row' }, [
       el('a', { class: 'btn', href: `#record/${s.id}`, text: t('Service record') }),   // his word is typed there, with the rest of the record
