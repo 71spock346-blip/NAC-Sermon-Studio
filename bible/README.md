@@ -206,6 +206,21 @@ stays in whichever translation is chosen; the Catechism's text and index are Eng
   they require) and the [YouVersion Platform](https://platform.youversion.com)
   (chapter HTML parsed into verses by `parseYvHtml`; cached 7 days). Without a key
   the reader links to the same chapter on YouVersion and BibleGateway.
+- **Afrikaans on BibleSA.** The Bible Society of South Africa declined (3 December
+  2026) to license its Afrikaans Bibles to other apps and asked for links to
+  [BibleSA](https://www.biblesa.co.za), its free site, instead. So `src/biblesa.js`
+  puts a link "Read in Afrikaans on BibleSA ↗" wherever a reference shows: under the
+  chapter's title in the reader and in the bar of a tapped verse, beside the text word
+  in a preparation, on the Sunday card and in the readings, in each verse box of the
+  sermon on the screen, on a note and after the Guide's text word. The address is the
+  Society's own form, `https://www.biblesa.co.za/af/bybel/AFR83/MAT.18.21`
+  (`bible.js bibleSaUrl`: version, book code, chapter, verse; the page shows the
+  whole chapter). The version is chosen under Settings → Translations (`saBible`:
+  AFR83, AFR20 or AFR53); beside an Afrikaans text the link opens that version. The
+  Apocrypha link to the 2020 edition with the Deuterocanonical books (`SA_DEUTERO`)
+  where BibleSA has the book, and get no link where it does not, because BibleSA
+  answers an unknown book with Genesis 1 and no message. `tools/test_biblesa.mjs`
+  checks the addresses. The chapters pasted in by hand (below) are unchanged.
 - **Finding a verse.** The box in the reader's bar takes a place or words
   (`reader.js`). A text with a number is tried as a place first (`books.js parseRef`,
   which also reads "Joh 3.16", "John 3 16", "Ps 23 vers 1" and, from this box, a
@@ -597,6 +612,7 @@ stays in whichever translation is chosen; the Catechism's text and index are Eng
 - `src/store.js` – IndexedDB, in-memory state, backup, change events and deletion markers for sync
 - `src/sync.js`, `src/merge.js` – sync between devices: the code, the locking, the server calls, the merge rules
 - `src/bible.js` – bundled texts, API.Bible client and cache, links out
+- `src/biblesa.js` – the "Read in Afrikaans on BibleSA" links beside every reference
 - `src/catechism.js` – Catechism index and tab
 - `src/theology.js` – the Theology tab, the book, chapter and passage pages, and the sheet the reader opens
 - `data/theology/en.json`, `data/theology/af.json` – the built-in introduction to every book, in English and Afrikaans
@@ -627,7 +643,7 @@ stays in whichever translation is chosen; the Catechism's text and index are Eng
 - `vendor/qrcode.mjs` – QR Code Generator by Kazuhiko Arase (MIT), for the sync code
 - `vendor/pdfjs/` – pdf.js 5.4.624 (Apache 2.0; `vendor/pdfjs.LICENSE`), fetched only when an altar booklet or a listing is loaded
 - `vendor/write-excel-file.min.js`, `vendor/read-excel-file.min.js` – write-excel-file and read-excel-file (MIT; `vendor/excel.LICENSE`), fetched only when a spreadsheet is made or read
-- `tools/` – the scripts that generate `data/` (see below), `check_i18n.py`, which lists the texts still without Afrikaans, `check_theology.py`, which checks the book introductions, `test_merge.mjs` and `dev_server.mjs` for sync, `test_search.mjs` for the Bible search and the typed references, `test_verses.mjs` for the verses the sermon names, `test_booklet.mjs` for the altar booklet, `test_handbook.mjs` for the handbooks (with `fixtures/handbook-sample.txt`, a made-up handbook), `test_plan.mjs` for the month plan, `fixtures/` the fictional listing PDFs for the Reminders tab, in both layouts the office has printed (with a Month column, and November’s without one), and `plan-sample.xlsx`, a made-up district programme for the month plan
+- `tools/` – the scripts that generate `data/` (see below), `check_i18n.py`, which lists the texts still without Afrikaans, `check_theology.py`, which checks the book introductions, `test_merge.mjs` and `dev_server.mjs` for sync, `test_search.mjs` for the Bible search and the typed references, `test_verses.mjs` for the verses the sermon names, `test_biblesa.mjs` for the addresses of the BibleSA links, `test_booklet.mjs` for the altar booklet, `test_handbook.mjs` for the handbooks (with `fixtures/handbook-sample.txt`, a made-up handbook), `test_plan.mjs` for the month plan, `fixtures/` the fictional listing PDFs for the Reminders tab, in both layouts the office has printed (with a Month column, and November’s without one), and `plan-sample.xlsx`, a made-up district programme for the month plan
 
 ## Rebuilding the data
 

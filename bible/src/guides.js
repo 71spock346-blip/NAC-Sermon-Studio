@@ -45,6 +45,7 @@ import { parseRef, formatRef } from './books.js';
 import { state, saveGuide, deleteGuide, uid } from './store.js';
 import * as AI from './ai.js';
 import * as Cat from './catechism.js';
+import * as SA from './biblesa.js';   // "Read in Afrikaans on BibleSA ↗" after the Guide's text word
 
 /* The languages the Guide comes in, as a switch names them (seg() puts them into the app's language). */
 const EDITIONS = { en: 'English', af: 'Afrikaans' };
@@ -431,7 +432,8 @@ export function article(service, guide) {
   const L = guide && guide.language;
   const box = el('div', { class: 'guide-article' });
   box.append(el('p', { class: 'muted small guide-meta', text: [guide && guide.title, service.dateText, service.label].filter(Boolean).join(' · ') }));
-  if (service.bibleText) box.append(el('p', { class: 'guide-verse' }, [service.bibleText, ' ', el('b', { text: service.reference })]));
+  // the Guide's text word, and the same verses on BibleSA (an English Guide quotes the NKJV; the Afrikaans one its Afrikaans Bible)
+  if (service.bibleText) box.append(el('p', { class: 'guide-verse' }, [service.bibleText, ' ', el('b', { text: service.reference }), ' ', SA.link(refOf(service), { shown: L === 'af' ? 'AFR83' : '', cls: 'sa-link small' })]));
   if (service.title) box.append(el('h4', { text: service.title }));
   if (service.message) box.append(el('p', { class: 'guide-message' }, [el('b', { text: tl(L, 'Message ') }), service.message]));
   if (service.introduction) { box.append(el('h5', { text: tl(L, 'Introduction') }), ...paras(service.introduction)); }

@@ -83,7 +83,8 @@ import * as Cat from './catechism.js';
 import * as Notes from './notes.js';
 import * as Pdf from './pdf.js';
 import * as Cues from './cues.js';   // the words on the cue cards, and the lines to type them in under Print or save
-import * as Read from './read.js';   // the sermon and the cue cards on the screen
+import * as Read from './read.js';
+import * as SA from './biblesa.js';   // "Read in Afrikaans on BibleSA ↗" beside the text word   // the sermon and the cue cards on the screen
 import * as Verses from './verses.js';   // the verses the sermon names: a tap on the reference shows its words
 import * as Guides from './guides.js';
 import * as AI from './ai.js';
@@ -602,7 +603,8 @@ function renderEditor(root, s) {
       node.append(
         el('p', { class: 'verse-label muted small', text: t('The text word') }),
         el('p', { class: 'verse-q' }, [el('b', { class: 'verse-ref', text: s.ref ? formatRef(s.ref, lang) : (s.refText || '').trim() }), ' ', text,
-          (s.translation || '').trim() ? el('span', { class: 'verse-src', text: ` (${s.translation.trim()})` }) : null]),
+          (s.translation || '').trim() ? el('span', { class: 'verse-src', text: ` (${s.translation.trim()})` }) : null,
+          ' ', SA.link(s.ref, { shown: s.translation, cls: 'sa-link small' })]),   // and the same verses in Afrikaans on BibleSA (biblesa.js)
       );
     } };
     verseBlocks.add(b);
@@ -840,6 +842,10 @@ function renderEditor(root, s) {
   const qaBox = el('div', { class: 'catbox' });       // the questions of the Catechism in questions and answers that quote the text word (step 5)
   const qaField = el('label', { class: 'f', hidden: true });
 
+  // the same verses in Afrikaans on BibleSA, the Bible Society's site (biblesa.js), beside "Open in the reader"; drawn again
+  // as the reference or the translation changes
+  const saHolder = el('span', { class: 'sa-holder' });
+  const drawSa = () => { clear(saHolder); const a = SA.link(s.ref, { shown: s.translation, cls: 'btn small ghost' }); if (a) saHolder.append(a); };
   function applyRef() {
     const r = parseRef(refInput.value);
     refHint.textContent = r ? '→ ' + formatRef(r, lang) : (refInput.value.trim() ? t('Not understood yet. Book, chapter, verse: "Johannes 3:16".') : '');
@@ -849,6 +855,7 @@ function renderEditor(root, s) {
     touch();
     renderCatechism();
     renderQa();
+    drawSa();
     return r;
   }
   refInput.addEventListener('input', applyRef);
@@ -858,8 +865,9 @@ function renderEditor(root, s) {
     s.translation = transSel.value ? Bible.source(transSel.value)?.short || '' : (s.translation || '');
     typedTrans.hidden = !!transSel.value;
     touch();
+    drawSa();
   });
-  typedTrans.addEventListener('input', () => { s.translation = typedTrans.value.trim(); touch(); });
+  typedTrans.addEventListener('input', () => { s.translation = typedTrans.value.trim(); touch(); drawSa(); });
 
   const fetchBtn = el('button', { class: 'btn small ghost', type: 'button', text: t('Fetch text'), onclick: async () => {
     const r = parseRef(refInput.value);
@@ -886,7 +894,9 @@ function renderEditor(root, s) {
     el('label', { class: 'f' }, [head(t('Text'), 'text', textArea), textArea]),
     el('div', { class: 'row' }, [
       el('a', { class: 'btn small ghost', href: '#read', text: t('Open in the reader'), onclick: e => { if (s.ref) { e.preventDefault(); location.hash = `#read/${s.ref.book}/${s.ref.chapter}${s.ref.verse ? '/' + s.ref.verse : ''}`; } } }),
+      saHolder,
     ]));
+  drawSa();
 
   // ---- 2. the title and message, as the Guide prints them under its Bible text; the Guide's article is at hand here
   step(2, t('Title and message'), { line: t('First the Guide\'s title and message, then the core thought in your own words.'), more: t('As the Guide gives them: first the title, then the message. Then write the core thought in your own words. The Guide gives the direction; the sermon is how it reaches this congregation.') },

@@ -33,6 +33,7 @@ import * as Notes from './notes.js';
 import * as Prepare from './prepare.js';
 import * as Theology from './theology.js';
 import { unpastedCard, pasteSheet } from './paste.js';
+import * as SA from './biblesa.js';   // "Read in Afrikaans on BibleSA ↗": the same chapter or verse on the Bible Society's site
 import * as Search from './search.js';   // the verses that carry the words typed in the box
 
 let current = { book: 'PSA', chapter: 23, verse: null };
@@ -252,7 +253,11 @@ async function draw() {
   if (list) page.append(el('p', { class: 'crumbs found-back' }, el('a', { href: list.href, text: '‹ ' + t('Back to the verses with “{q}”', { q: list.q }) })));
   page.append(article);
   const heading = formatRef({ book: current.book, chapter: current.chapter }, lang);
+  // the same chapter in Afrikaans on BibleSA, the Bible Society's site, under the title (biblesa.js); the head is drawn
+  // bottom-up (styles.css column-reverse), so the link comes first here to show last
+  const saLink = SA.link({ book: current.book, chapter: current.chapter }, { shown: src ? src.short : '' });
   article.append(el('header', { class: 'chap-head' }, [
+    saLink ? el('p', { class: 'chap-sa' }, saLink) : null,
     el('div', { class: 'chap-title' }, [
       el('h2', { text: heading }),
       // the background to this chapter and its book (theology.js)
@@ -348,13 +353,15 @@ async function draw() {
       foot.append(el('p', {}, [el('button', { class: 'btn small ghost', type: 'button', text: t('Edit the pasted {label} text', { label: s.ext.label }), onclick: () => pasteSheet(s, current.book, current.chapter, () => draw()) })]));
     }
   }
-  const links = el('p', { class: 'elsewhere' }, el('span', { class: 'site', text: t('Read this chapter on YouVersion:') }));
+  const links = el('p', { class: 'elsewhere' });
+  const sa = Bible.EXTERNAL.filter(x => x.sa).map(x => [x, Bible.bibleSaUrl(x, current.book, current.chapter)]).filter(([, url]) => url);
+  if (sa.length) {
+    links.append(el('span', { class: 'site', text: t('Read this chapter in Afrikaans on BibleSA:') }));
+    for (const [x, url] of sa) links.append(el('a', { href: url, target: '_blank', rel: 'noopener', text: x.label, title: t('{ref} in the {version} on BibleSA (opens in a new tab)', { ref: heading, version: x.label }) }));
+  }
+  links.append(el('span', { class: 'site', text: sa.length ? t('· on YouVersion:') : t('Read this chapter on YouVersion:') }));
   for (const x of Bible.EXTERNAL) {
     links.append(el('a', { href: Bible.youVersionUrl(x, current.book, current.chapter), target: '_blank', rel: 'noopener', text: x.label }));
-  }
-  links.append(el('span', { class: 'site', text: t('· on BibleSA:') }));
-  for (const x of Bible.EXTERNAL.filter(x => x.sa)) {
-    links.append(el('a', { href: Bible.bibleSaUrl(x, current.book, current.chapter), target: '_blank', rel: 'noopener', text: x.label }));
   }
   links.append(el('span', { class: 'site', text: t('· on BibleGateway:') }));
   links.append(el('a', { href: Bible.bibleGatewayUrl(heading, 'NKJV'), target: '_blank', rel: 'noopener', text: 'NKJV' }));
@@ -478,6 +485,7 @@ function besideBar(ext) {
  *  Returns false when the browser blocked the window. */
 function openBeside(ext) {
   const url = Bible.bibleSaUrl(ext, current.book, current.chapter);
+  if (!url) { toast(t('BibleSA has no {book} in the {version}.', { book: bookName(current.book, state.settings.bookLang), version: ext.label }), true); return true; }
   if (besideOpen()) {
     try { if (besideUrl !== url) besideWin.location.href = url; besideUrl = url; besideWin.focus(); return true; } catch (e) { /* lost it: open afresh */ }
   }
@@ -493,7 +501,7 @@ function openBeside(ext) {
 function followBeside(ext) {
   if (!besideOpen()) return;
   const url = Bible.bibleSaUrl(ext, current.book, current.chapter);
-  if (url === besideUrl) return;
+  if (!url || url === besideUrl) return;
   try { besideWin.location.href = url; besideUrl = url; } catch (e) { /* the window moved on; leave it */ }
 }
 
@@ -558,8 +566,9 @@ function updateActions() {
       el('button', { class: 'btn small ghost', type: 'button', text: t('Theology'), onclick: () => Theology.openSheet(ref, { text, translation: Bible.source(state.settings.translation)?.short || 'KJV' }) }),
       el('button', { class: 'btn small ghost', type: 'button', text: t('Prepare a service'), onclick: () => Prepare.newFromText(ref, text, Bible.source(state.settings.translation)?.short || 'KJV') }),
       el('button', { class: 'btn small ghost', type: 'button', text: t('Copy'), onclick: async () => { toast((await copyText(`${label} (${Bible.source(state.settings.translation)?.short}) ${text}`)) ? t('Copied.') : t('Could not copy.'), false); } }),
-      ...Bible.EXTERNAL.slice(0, 2).map(x => el('a', { class: 'btn small ghost', href: Bible.youVersionUrl(x, ref.book, ref.chapter, ref.verse), target: '_blank', rel: 'noopener', text: x.label + ' ↗' })),
-    ]));
+      el('a', { class: 'btn small ghost', href: Bible.youVersionUrl(Bible.EXTERNAL[0], ref.book, ref.chapter, ref.verse), target: '_blank', rel: 'noopener', text: Bible.EXTERNAL[0].label + ' ↗' }),
+      SA.link(ref, { short: true, cls: 'btn small ghost', shown: Bible.source(state.settings.translation)?.short || '' }),   // the verse in Afrikaans on BibleSA (biblesa.js)
+    ].filter(Boolean)));
 }
 
 function clearSelection() {
