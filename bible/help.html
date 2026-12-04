@@ -46,9 +46,10 @@ has the five steps again, under <b>Set up this device again</b>.</p>
 <li><b>The language.</b> EN or AF at the top of the app: the screens, the buttons, this help page and the book names.</li>
 <li><b>Your name and congregation.</b> The name goes in the footer of the sermon notes, and the congregation is filled
 in for each new preparation (Settings → You).</li>
-<li><b>A sync code, or a fresh start.</b> If you use the Study Bible on another device already, type its code
-(Settings → Sync → Show the code, on that device) and your notes and preparations come over to this one. Otherwise
-start fresh; a code can be typed in later.</li>
+<li><b>Sign in, or start fresh.</b> Sign in with your Google account (or a link sent to your email) and your notes,
+preparations, settings and keys come to this device and follow you to every device after it; a lost device loses
+nothing. Without an account, the code from a device that already syncs does the same for that pair of devices
+(Settings → Sync → Show the code, on that device). Otherwise start fresh; both can still be done later under Settings.</li>
 <li><b>Church files.</b> The Catechism, the altar booklet, the handbooks and the month's Guide are the Church's own and
 not part of the app: load each once from its file under Church files. A minister who has them can send you the files
 from his app.</li>
@@ -751,8 +752,27 @@ free plan gives 10,000 a month, the Starter plan (about $6 a month) 75,000. A re
 listening again costs nothing. Only the text of the sermon goes to ElevenLabs; it keeps the recordings in your
 account's history, where you can delete them. The key stays on this device and is never in a backup.</p>
 
+<h2>Your account</h2>
+<p>Under Settings → <b>Your account</b>, <b>Sign in with Google</b> signs you in with the Google account on the device;
+<b>Email me a sign-in link</b> sends a link to your email instead, and tapping it in that email opens the app signed in.
+The app never sees your Google password: Google only tells it who you are. From then on your notes, preparations,
+settings, pasted text, the Church's files and (unless you untick <b>Carry my keys too</b>) your keys are in your account
+and on every device where you sign in, and a change on one reaches the others within a few seconds of their opening the
+app. There is no code to keep: lose a device, sign in on the next one, and everything is back. Signing in on a device
+that already has notes keeps them: they go into the account and merge with what is there, the newer change winning.
+<span class="mo" hidden>A signed-in device needs no password for the AI helper: the sign-in is the lock, and signing out hides the helper again.</span></p>
+<p>The card under Your account shows when the device last synced, which devices have signed in and when, and the ways out.
+<b>Sign out of this device</b> takes your things off the device (they stay in your account), unless you tick <b>Keep a copy
+on this device</b> for a device that is only yours. <b>Sign out everywhere</b> is for a device that was lost or stolen:
+every device, this one too, then has to sign in again, and the lost one is cut off from the account the next time it goes
+online, so it receives nothing more. <b>Delete the copy on the server</b> removes the account's copy and signs every
+device out; each device keeps what it has.</p>
+<p>The account's copy is kept on the app's own server (Vercel), locked with a key the server made for the account and
+hands only to a signed-in device. Unlike the copy of a sync code, the server can read it, which is what lets a new device
+bring everything back with nothing but the sign-in. Nothing of it is public, and nobody but you can sign in as you.</p>
+
 <h2>Sync between your devices</h2>
-<p>Your PC and phone can keep each other the same. Under Settings → <b>Sync between your devices</b>, tap
+<p>The code is the way without an account; a signed-in device needs none (its account is the sync). Your PC and phone can keep each other the same. Under Settings → <b>Sync between your devices</b>, tap
 <b>Turn on sync</b> on the first device: the app makes a code of 20 letters and numbers and shows it with a QR square.
 On the other device, open the same screen, tap <b>I have a code</b> and type the code in, or point the phone's camera
 at the square (if the app is on your home screen, open it from there and type the code, so that copy is the one that
@@ -823,9 +843,11 @@ Oor die app het die vyf stappe weer, onder <b>Stel hierdie toestel weer op</b>.<
 <li><b>Die taal.</b> EN of AF boaan die app: die skerms, die knoppies, hierdie hulpblad en die boeknames.</li>
 <li><b>Jou naam en gemeente.</b> Die naam kom in die voetstuk van die preeknotas, en die gemeente word by elke nuwe
 voorbereiding ingevul (Verstellings → Jy).</li>
-<li><b>'n Sinkronisasiekode, of 'n nuwe begin.</b> As jy die Studiebybel reeds op 'n ander toestel gebruik, tik sy kode
-in (Verstellings → Sinkroniseer → Wys die kode, op daardie toestel) en jou notas en voorbereidings kom na hierdie een
-oor. Anders begin jy nuut; 'n kode kan later ingetik word.</li>
+<li><b>Meld aan, of begin van voor af.</b> Meld aan met jou Google-rekening (of 'n skakel wat na jou e-pos gestuur
+word) en jou notas, voorbereidings, verstellings en sleutels kom na hierdie toestel en volg jou na elke toestel daarna; 'n
+verlore toestel verloor niks. Sonder 'n rekening doen die kode van 'n toestel wat reeds sinkroniseer dieselfde vir daardie
+twee toestelle (Verstellings → Sinkroniseer → Wys die kode, op daardie toestel). Andersins begin jy van voor af; albei kan
+later steeds onder Verstellings gedoen word.</li>
 <li><b>Kerklêers.</b> Die Kategismus, die altaarboekie, die handboeke en die maand se Handleiding is die Kerk se eie en
 nie deel van die app nie: laai elkeen een keer uit sy lêer onder Kerklêers. 'n Ampsdraer wat hulle het, kan die lêers
 uit sy app vir jou stuur.</li>
@@ -1531,8 +1553,29 @@ Opname word op die toestel gehou, dus kos dit niks om weer te luister nie. Net d
 ElevenLabs; dit hou die opnames in jou rekening se geskiedenis, waar jy dit kan uitvee. Die sleutel bly op hierdie
 toestel en is nooit in 'n rugsteun nie.</p>
 
+<h2>Jou rekening</h2>
+<p>Onder Verstellings → <b>Jou rekening</b> meld <b>Meld aan met Google</b> jou aan met die Google-rekening op die toestel;
+<b>E-pos my 'n aanmeldskakel</b> stuur eerder 'n skakel na jou e-pos, en as jy in daardie e-pos daarop tik, maak die app
+aangemeld oop. Die app sien nooit jou Google-wagwoord nie: Google sê net vir die app wie jy is. Van toe af is jou notas,
+voorbereidings, verstellings, geplakte teks, die Kerk se lêers en (tensy jy <b>Neem my sleutels ook saam</b> afmerk) jou
+sleutels in jou rekening en op elke toestel waarop jy aanmeld, en 'n verandering op een bereik die ander binne 'n paar
+sekondes nadat hulle die app oopmaak. Daar is geen kode om te bewaar nie: verloor 'n toestel, meld aan op die volgende
+een, en alles is terug. As jy aanmeld op 'n toestel wat reeds notas het, bly hulle: hulle gaan in die rekening in en word
+saamgevoeg met wat daar is, en die nuwer verandering wen.<span class="mo" hidden> 'n Aangemelde toestel het geen wagwoord
+vir die KI-helper nodig nie: die aanmelding is die slot, en afmeld steek die helper weer weg.</span></p>
+<p>Die kaart onder Jou rekening wys wanneer die toestel laas gesinkroniseer het, watter toestelle aangemeld het en wanneer,
+en die maniere om af te meld. <b>Meld af op hierdie toestel</b> haal jou goed van die toestel af (hulle bly in jou rekening),
+tensy jy <b>Hou 'n kopie op hierdie toestel</b> merk vir 'n toestel wat net joune is. <b>Meld oral af</b> is vir 'n toestel wat
+verlore of gesteel is: elke toestel, hierdie een ook, moet dan weer aanmeld, en die verlore een word van die rekening
+afgesny die volgende keer wat dit aanlyn gaan, sodat dit niks meer ontvang nie. <b>Skrap die kopie op die bediener</b>
+verwyder die rekening se kopie en meld elke toestel af; elke toestel hou wat dit het.</p>
+<p>Die rekening se kopie word op die app se eie bediener (Vercel) gehou, gesluit met 'n sleutel wat die bediener vir die
+rekening gemaak het en net aan 'n aangemelde toestel gee. Anders as die kopie van 'n sinkronisasiekode kan die bediener
+dit lees, en dit is wat 'n nuwe toestel alles laat terugbring met niks anders as die aanmelding nie. Niks daarvan is
+openbaar nie, en niemand behalwe jy kan as jy aanmeld nie.</p>
+
 <h2>Sinkroniseer tussen jou toestelle</h2>
-<p>Jou rekenaar en foon kan mekaar dieselfde hou. Onder Verstellings → <b>Sinkroniseer tussen jou toestelle</b> tik jy
+<p>Die kode is die manier sonder 'n rekening; 'n aangemelde toestel het geen nodig nie (sy rekening is die sinkronisasie). Jou rekenaar en foon kan mekaar dieselfde hou. Onder Verstellings → <b>Sinkroniseer tussen jou toestelle</b> tik jy
 op die eerste toestel <b>Skakel sinkronisasie aan</b>: die app maak 'n kode van 20 letters en syfers en wys dit saam met
 'n QR-blokkie. Op die ander toestel maak jy dieselfde skerm oop, tik <b>Ek het 'n kode</b> en tik die kode in, of rig die
 foon se kamera op die blokkie (as die app op jou tuisskerm is, maak dit daar oop en tik die kode in, sodat daardie kopie
@@ -1627,15 +1670,18 @@ te kyk, gebruik <b>Kyk vir 'n nuwer weergawe</b> onder Verstellings → Oor die 
 /*
  * The minister's part of this page (class "mo": the sermon helper and its
  * lock) shows only where the helper is unlocked, by the same rule as in the
- * app (src/lock.js): a lock whose password was typed on this device, or, before
- * a lock exists, the minister's own key. It reads the app's own settings; where
- * the app has never run, no database is made and the page stays as anyone sees it.
+ * app (src/lock.js): a device signed in to its account (the sync store's
+ * "account" row) with the minister's key, a lock whose password was typed on
+ * this device, or, before a lock exists, the minister's own key. It reads the
+ * app's own settings; where the app has never run, no database is made and
+ * the page stays as anyone sees it.
  */
 (function () {
-  var want = { helperLock: null, helperOpen: '', aiKey: '' };
+  var want = { helperLock: null, helperOpen: '', aiKey: '', account: null };
   function show() {
     var l = want.helperLock;
-    var open = l && typeof l === 'object' && l.hash && l.salt ? want.helperOpen === l.at : !!String(want.aiKey || '').trim();
+    var key = !!String(want.aiKey || '').trim();
+    var open = want.account ? key : l && typeof l === 'object' && l.hash && l.salt ? want.helperOpen === l.at : key;
     if (!open) return;
     var m = document.querySelectorAll('.mo');
     for (var i = 0; i < m.length; i++) m[i].hidden = false;
@@ -1646,14 +1692,20 @@ te kyk, gebruik <b>Kyk vir 'n nuwer weergawe</b> onder Verstellings → Oor die 
     req.onsuccess = function () {
       var db = req.result;
       try {
-        var st = db.transaction('settings', 'readonly').objectStore('settings');
-        var left = 3;
+        var tx = db.transaction(db.objectStoreNames.contains('sync') ? ['settings', 'sync'] : ['settings'], 'readonly');
+        var st = tx.objectStore('settings');
+        var left = 4;
         function one() { if (!--left) { db.close(); show(); } }
         ['helperLock', 'helperOpen', 'aiKey'].forEach(function (k) {
           var g = st.get(k);
           g.onsuccess = function () { if (g.result) want[k] = g.result.value; one(); };
           g.onerror = one;
         });
+        if (db.objectStoreNames.contains('sync')) {
+          var a = tx.objectStore('sync').get('account');
+          a.onsuccess = function () { if (a.result && a.result.value && a.result.value.uid) want.account = a.result.value; one(); };
+          a.onerror = one;
+        } else one();
       } catch (e) { db.close(); }
     };
   } catch (e) { /* no IndexedDB here: the page stays as anyone sees it */ }

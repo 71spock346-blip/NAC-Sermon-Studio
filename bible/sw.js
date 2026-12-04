@@ -14,20 +14,26 @@
  * (/api/sync, and the month plan's feed /api/plan): its answers must always be fresh, so the browser goes to the
  * network for them, and offline the sync simply waits.
  *
+ * One other site's files are kept: Firebase's browser SDK (account.js loads it
+ * from Google's CDN, pinned to one version, the first time a device signs in
+ * or syncs with its account). It is fetched once and kept in a cache of its
+ * own (VENDOR), cache-first, so a signed-in device finds it offline too and
+ * the sync can run as soon as the network is back.
+ *
  * One request is not a page or a file of the app: the POST that the phone's
  * share sheet sends when a file is shared to the installed app (manifest.json
  * share_target), the Guide file another minister sent over WhatsApp. The file
  * is kept in a small cache of its own (SHARED) and the browser is sent on to
  * Church files, which takes it from there (files.js takeShared).
  */
-var VERSION = 'bible-2026-12-03a';
+var VERSION = 'bible-2026-12-04a';
 var SHELL = [
   './',
   'index.html',
   'help.html',
   'manifest.json',
-  'styles.css?v=122',
-  'src/app.js?v=122',
+  'styles.css?v=123',
+  'src/app.js?v=123',
   'src/i18n.js',
   'src/af.js',
   'src/ui.js',
@@ -58,6 +64,9 @@ var SHELL = [
   'src/guides.js',
   'src/sync.js',
   'src/merge.js',
+  'src/account.js',
+  'src/account-config.js',
+  'src/signin.js',
   'src/reflect.js',
   'src/slides.js',
   'src/liturgy.js',
@@ -143,6 +152,9 @@ var TEXTS = 'bible-texts-1';
 var IS_TEXT = /\/data\/(?:kjv|web)\/[A-Z0-9]+\.json$/;
 // A file shared to the app waits here for the page (one at a time; files.js takes it out).
 var SHARED = 'bible-shared';
+// Firebase's SDK from Google's CDN (account.js): one version, kept once fetched.
+var VENDOR = 'bible-vendor-1';
+var IS_VENDOR = /^https:\/\/www\.gstatic\.com\/firebasejs\//;
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
@@ -156,7 +168,7 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys()
       .then(function (keys) {
-        var old = keys.filter(function (k) { return k !== VERSION && k !== TEXTS && k !== SHARED; });
+        var old = keys.filter(function (k) { return k !== VERSION && k !== TEXTS && k !== SHARED && k !== VENDOR; });
         // the books an older version kept in its own cache move to TEXTS before that cache goes
         return Promise.all(old.map(keepTexts)).then(function () {
           return Promise.all(old.map(function (k) { return caches.delete(k); }));
@@ -221,6 +233,17 @@ self.addEventListener('fetch', function (e) {
     return;
   }
   if (req.method !== 'GET') return;
+  if (IS_VENDOR.test(req.url)) {
+    e.respondWith(
+      caches.match(req).then(function (hit) {
+        return hit || fetch(req).then(function (res) {
+          if (res && res.ok && res.type !== 'opaque') { var copy = res.clone(); caches.open(VENDOR).then(function (c) { c.put(req, copy); }); }
+          return res;
+        });
+      })
+    );
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   if (/\/api\//.test(url.pathname)) return;
 

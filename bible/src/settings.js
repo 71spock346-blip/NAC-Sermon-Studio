@@ -25,6 +25,8 @@ import { BOOKS } from './books.js';
 import * as Tools from './tools.js';   // "What I use": the tick list of the five tools
 import { joinForm } from './join.js';   // the sync code's form, shared with the first-time setup
 import * as Welcome from './welcome.js';   // the first-time setup (About opens it again) and the "Add to Home Screen" row (Offline)
+import * as Account from './account.js';   // who is signed in on this device
+import { accountBody } from './signin.js';   // Your account: the ways in, and the signed-in card with its devices and the ways out
 
 export const VERSION = '0.2.0';
 
@@ -44,10 +46,12 @@ function section(title, children) {
  */
 const GROUPS = [['start', () => t('Start here')], ['device', () => t('This device')], ['keys', () => t('The voice and Claude')]];
 const SECTIONS = [
+  // Your account shows once a sign-in is set up in this copy of the app (account-config.js); until then the code sync is the only way, as before
+  { id: 'account', group: 'start', when: () => Account.enabled(), title: () => t('Your account'), line: () => Account.isSignedIn() ? t('Signed in as {name}', { name: Account.displayName() }) : t('Sign in, and your notes follow you to every device'), draw: accountSection },
   { id: 'language', group: 'start', title: () => t('Language'), line: () => t('English or Afrikaans: the screens, the help page and the printed headings'), draw: languageSection },
   { id: 'you', group: 'start', title: () => t('You'), line: () => state.settings.name ? [state.settings.name, state.settings.congregation].filter(Boolean).join(' · ') : t('Your name and congregation'), draw: youSection },
   { id: 'tools', group: 'start', title: () => t('What I use'), line: () => toolsLine(), draw: toolsSection },
-  { id: 'sync', group: 'start', title: () => t('Sync between your devices'), line: () => Sync.isOn() ? t('On: this device keeps up with your others') : t('Off: keep your phone and PC the same with one code'), draw: syncSection },
+  { id: 'sync', group: 'start', title: () => t('Sync between your devices'), line: () => Sync.mode() === 'account' ? t('Your account keeps this device the same as your others') : Sync.isOn() ? t('On: this device keeps up with your others') : t('Off: keep your phone and PC the same with one code'), draw: syncSection },
   { id: 'files', group: 'start', title: () => t('Church files'), line: () => t('The Catechism, the altar booklet, the handbooks and the Guides'), draw: filesSection },
   { id: 'translations', group: 'start', title: () => t('Translations'), line: () => t('The Bibles in the reader, and the keys that fetch the copyrighted ones'), draw: translationsSection },
   { id: 'appearance', group: 'device', title: () => t('Appearance'), line: () => t('Look, text size, letters and spacing, book names'), draw: appearanceSection },
@@ -62,20 +66,23 @@ let view = '';   // the open section's id, or '' for the list; a redraw after a 
 
 export function render(container, route) {
   root = container;
-  if (route) view = SECTIONS.some(s => s.id === route[1]) ? route[1] : '';
+  if (route) view = SECTIONS.some(s => s.id === route[1] && shown(s)) ? route[1] : '';
   clear(container);
-  const sec = SECTIONS.find(s => s.id === view);
+  const sec = SECTIONS.find(s => s.id === view && shown(s));
   if (!sec) { list(container); return; }
   container.append(el('p', { class: 'crumbs' }, el('a', { href: '#settings', text: '‹ ' + t('Settings') })));
   sec.draw(container);
 }
+
+/** Is the section there on this copy of the app? (Your account only once a sign-in is set up.) */
+function shown(s) { return s.when ? s.when() : true; }
 
 /** The list: a row per section in three groups, each row with one line on what is inside. */
 function list(container) {
   const nav = el('nav', { class: 'more-list settings-list', 'aria-label': t('Settings') });
   for (const [g, title] of GROUPS) {
     const box = el('div', { class: 'more-group' }, [el('h3', { class: 'sub', text: title() })]);
-    for (const s of SECTIONS.filter(x => x.group === g)) {
+    for (const s of SECTIONS.filter(x => x.group === g && shown(x))) {
       box.append(el('a', { class: 'more-row plain', href: '#settings/' + s.id }, [
         el('span', { class: 'grow' }, [el('b', { text: s.title() }), el('span', { class: 'muted small', text: s.line() })]),
         el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }),
@@ -304,7 +311,7 @@ function aboutSection(container) {
     } })]),
     el('p', { class: 'muted small', text: t('A newer version never needs the app to be removed and installed again: the app says when one is ready, and "Update now" keeps everything on the device.') }),
     el('div', { class: 'row' }, [el('button', { class: 'btn small ghost', type: 'button', text: t('Set up this device again'), onclick: () => Welcome.open() })]),
-    el('p', { class: 'muted small', text: t('The first five steps, as on a new device: the language, your name and congregation, the sync code, Church files and the home screen.') }),
+    el('p', { class: 'muted small', text: Account.enabled() ? t('The first five steps, as on a new device: the language, your name and congregation, signing in, Church files and the home screen.') : t('The first five steps, as on a new device: the language, your name and congregation, the sync code, Church files and the home screen.') }),
     el('ul', { class: 'small muted' }, [
       el('li', { text: t('King James Version (1769 text) with the Apocrypha: public domain. Text from the SWORD KJVA module via scrollmapper/bible_databases.') }),
       el('li', { text: t('World English Bible with the Deuterocanon: public domain, ebible.org. "World English Bible" is a trademark of eBible.org.') }),
@@ -324,9 +331,10 @@ function aboutSection(container) {
     ]),
     el('div', { class: 'row' }, [
       el('button', { class: 'btn small ghost danger', type: 'button', text: t('Erase everything on this device'), onclick: async () => {
-        if (await confirmBox(Sync.isOn() ? t('Erase all notes, preparations, settings and cached chapters from this device? Save a backup first. This cannot be undone. The copy on the server and your other devices are left as they are; this device stops syncing.') : t('Erase all notes, preparations, settings and cached chapters from this device? Save a backup first. This cannot be undone.'), t('Erase everything'), true)) {
-          await wipeAll();
+        if (await confirmBox(Sync.mode() === 'account' ? t('Erase all notes, preparations, settings and cached chapters from this device, and sign out here? Your account and your other devices are left as they are. This cannot be undone on this device.') : Sync.isOn() ? t('Erase all notes, preparations, settings and cached chapters from this device? Save a backup first. This cannot be undone. The copy on the server and your other devices are left as they are; this device stops syncing.') : t('Erase all notes, preparations, settings and cached chapters from this device? Save a backup first. This cannot be undone.'), t('Erase everything'), true)) {
           await Sync.disable();   // the device is empty on purpose: it must not fill up again from the server
+          if (Account.isSignedIn()) await Account.signOut().catch(() => {});
+          await wipeAll();
           toast(t('Everything was erased.'));
           render(root);
         }
@@ -653,9 +661,15 @@ function padlock() {
   return span;
 }
 
-/** The card at the top of the unlocked section: choose a password, or manage the lock that is set. */
+/** The card at the top of the unlocked section: choose a password, or manage the lock that is set; signed in, the sign-in is the lock. */
 function lockBlock() {
   const set = Lock.hasLock();
+  if (Account.isSignedIn()) {
+    return el('div', { class: 'lock-card set' }, [
+      el('div', { class: 'row line lock-head' }, [padlock(), el('h3', { text: t('Keep the helper for you only') })]),
+      el('p', { class: 'small', text: t('You are signed in, so the helper is yours here and on every device where you sign in; nobody else sees it. Sign out under Your account to hide it on a device. Others can still ask Claude in Theology, with a key of their own; your key is never used for that.') }),
+    ]);
+  }
   return el('div', { class: 'lock-card' + (set ? ' set' : ' ask') }, [
     el('div', { class: 'row line lock-head' }, [padlock(), el('h3', { text: t('Keep the helper for you only') })]),
     el('p', { class: 'small', text: set
@@ -814,11 +828,11 @@ function forgotSheet() {
   const input = el('input', { type: 'text', class: 'sync-input', placeholder: 'ABCDE-FGHJK-LMNPQ-RSTUV', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': t('Sync code') });
   const hint = el('p', { class: 'hint small muted' });
   input.addEventListener('input', () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{5})(?=.)/g, '$1-'); hint.textContent = ''; hint.classList.remove('error'); });
-  const go = el('button', { class: 'btn danger', type: 'button', text: t('Remove the lock'), disabled: !st.on });
+  const go = el('button', { class: 'btn danger', type: 'button', text: t('Remove the lock'), disabled: !st.code });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
   go.addEventListener('click', async () => {
     const code = Sync.parseCode(input.value);
-    if (!code || code !== st.code) { hint.textContent = t('That is not this device\'s sync code.'); hint.classList.add('error'); input.focus(); return; }
+    if (!code || !st.code || code !== st.code) { hint.textContent = t('That is not this device\'s sync code.'); hint.classList.add('error'); input.focus(); return; }
     await Lock.remove();
     s.close();
     toast(t('The lock is removed. Choose a new password under Settings → AI helper when you like.'));
@@ -826,12 +840,12 @@ function forgotSheet() {
   s.body.append(
     el('p', { class: 'small', text: t('On a device where the helper is still unlocked, open Settings → AI helper and tap "Change the password".') }),
     el('p', { class: 'small', text: t('If every device is locked, type your sync code here. It removes the lock: the helper is open again wherever your key is, and you can choose a new password.') }),
-    ...[st.on ? null : el('p', { class: 'small error', text: t('This device is not in your sync, so the code cannot be checked here. Join your sync first, or unlock on another device.') })].filter(Boolean),
+    ...[st.code ? null : el('p', { class: 'small error', text: Account.enabled() ? t('This device has no sync code. Sign in under Settings → Your account instead: a signed-in device needs no password for the helper.') : t('This device is not in your sync, so the code cannot be checked here. Join your sync first, or unlock on another device.') })].filter(Boolean),
     el('label', { class: 'f sync-join' }, [t('Sync code'), input]),
     hint,
     el('div', { class: 'row end' }, [el('button', { class: 'btn ghost', type: 'button', text: t('Cancel'), onclick: () => s.close() }), go]),
   );
-  if (st.on) setTimeout(() => input.focus(), 30);
+  if (st.code) setTimeout(() => input.focus(), 30);
 }
 
 /** What YouVersion says about the licence of a Bible the key may not read yet. */
@@ -924,6 +938,13 @@ function providerSection(container, o) {
   ].filter(Boolean));
 }
 
+/* ------------------------------------------------------------------ your account */
+
+/** Signing in, so the notes follow the person to every device; signed in, the card with the devices and the ways out (signin.js). */
+function accountSection(container) {
+  container.append(section(t('Your account'), [accountBody()]));
+}
+
 /* ------------------------------------------------------------------ sync */
 
 let syncWatch = null;   // stops the status updates of the last drawn Sync section
@@ -947,8 +968,17 @@ function syncSection(container) {
 
   const draw = st => {
     clear(body);
+    if (st.account) {
+      // signed in: the account is the sync, and the code has no place here
+      body.append(
+        el('p', { class: 'small', text: t('You are signed in as {name}: your account keeps this device and every device where you sign in the same, with no code to keep. The sync, the devices and the ways out are under Your account.', { name: Account.displayName() }) }),
+        el('div', { class: 'row' }, [el('a', { class: 'btn small', href: '#settings/account', text: t('Your account') })]),
+      );
+      return;
+    }
     if (!st.on) {
       body.append(
+        ...(Account.enabled() ? [el('p', { class: 'small', text: t('The easier way is to sign in under Your account: no code to keep, and a lost device loses nothing. The code below still works without an account.') })] : []),
         el('p', { class: 'small', text: t('Keep your PC and phone the same. Turn sync on here; the app shows you a code. On your other device open Settings → Sync, tap "I have a code" and type that code in (or scan it). From then on the two keep each other up to date on their own: notes, preparations, settings, pasted text, the Catechism text, the Guides, the altar booklet and the handbooks.') }),
         el('p', { class: 'muted small', text: t('Everything is locked with your code before it leaves the device. The server keeps only the locked copy and cannot read it, and nobody can find or open it without the code, so keep the code where you keep passwords.') }),
         el('div', { class: 'row' }, [
@@ -1063,6 +1093,7 @@ async function codeSheet(code, fresh) {
 
 /** Typing (or pasting) another device's code. `prefill` comes from a scanned link. */
 export function joinSheet(prefill) {
+  if (Sync.mode() === 'account') { toast(t('You are signed in: your account keeps your devices the same, so a code is not needed.'), true); return; }
   if (Sync.isOn()) { toast(t('Sync is already on here. Stop it first to join with another code.'), true); return; }
   const s = sheet(t('Join with a code'));
   const form = joinForm({ prefill, beforeJoin: () => s.close(), onJoined: () => { if (root) render(root); } });   // the form itself is join.js, shared with the first-time setup

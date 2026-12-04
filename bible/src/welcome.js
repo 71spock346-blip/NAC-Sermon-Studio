@@ -6,8 +6,8 @@
  * Now, the first time the app opens with no address on a fresh device (no
  * name, no sync, no notes, no preparations), a sheet walks through the five
  * things a new device needs, after the splash: the language; the name and
- * congregation; the sync code from another device, or starting fresh; what
- * Church files is; and putting the app on the home screen. "Skip for now" or
+ * congregation; signing in (or the sync code from another device, or
+ * starting fresh); what Church files is; and putting the app on the home screen. "Skip for now" or
  * the ✕ ends it, and it does not come back by itself: Settings → About has it
  * again ("Set up this device again"). A device already in use before this
  * version never sees it. The help page lists the same five steps under
@@ -28,6 +28,8 @@ import { el, clear, sheet, seg } from './ui.js';
 import { t, lang, LANGS, requestLang } from './i18n.js';
 import { state, saveSetting } from './store.js';
 import * as Sync from './sync.js';
+import * as Account from './account.js';
+import { signInBox } from './signin.js';   // the Google button and the email link, shared with Settings → Your account
 import { joinForm } from './join.js';
 import { installed } from './mis.js';
 
@@ -93,7 +95,8 @@ export function maybe() {
   if (location.hash.length > 1) return;
   const S = state.settings;
   if (S.welcomed) return;
-  const fresh = !S.name && !Sync.isOn() && !state.notes.length && !state.sermons.length;
+  if (Account.pendingAtStart()) return;   // a sign-in is finishing (signin.js): the walk would stand in its way, and the device is not fresh for long
+  const fresh = !S.name && !Sync.isOn() && !Account.isSignedIn() && !state.notes.length && !state.sermons.length;
   if (!fresh) { saveSetting('welcomed', true); return; }   // in use before this version: it has found its way already
   const splash = document.getElementById('splash');
   setTimeout(() => open(), splash ? Math.max(0, 1300 - performance.now()) + 700 : 150);
@@ -175,8 +178,14 @@ function youStep() {
   };
 }
 
-/** 3. Another device, or a fresh start: the code is typed here (join.js), and a join goes on to the next step by itself. */
+/**
+ * 3. Sign in, another device's code, or a fresh start. The sign-in (signin.js)
+ * and a join with the code (join.js) go on to the next step by themselves.
+ */
 function syncStep({ next }) {
+  if (Account.isSignedIn()) {
+    return { title: t('Your account'), body: [el('p', { class: 'small', text: t('You are signed in as {name}: this device and every device where you sign in keep the same notes, preparations and settings.', { name: Account.displayName() }) })] };
+  }
   if (Sync.isOn()) {
     return { title: t('Your other devices'), body: [el('p', { class: 'small', text: t('Sync is on here already: this device and your other devices keep the same notes and preparations.') })] };
   }
@@ -188,6 +197,18 @@ function syncStep({ next }) {
     haveCode.replaceWith(el('div', { class: 'welcome-join' }, [form.field, form.hint, el('div', { class: 'row end' }, [form.button])]));
     setTimeout(() => form.input.focus(), 30);
   });
+  if (Account.enabled()) {
+    return {
+      title: t('Is this you, on a new device?'),
+      body: [
+        el('p', { class: 'small', text: t('Sign in, and your notes, preparations, settings and keys come to this device and follow you to every device after it; a lost device loses nothing. New here? Sign in all the same, so what you write is kept in your account from the first day.') }),
+        signInBox(next),
+        el('p', { class: 'muted small', text: t('Without an account: the code from a device that already syncs, or an empty start. Both can still sign in later under Settings → Your account.') }),
+        choice,
+      ],
+      noNext: true,
+    };
+  }
   return {
     title: t('Do you already use the Study Bible on another device?'),
     body: [

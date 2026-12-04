@@ -7,6 +7,10 @@
  * Open http://localhost:8787 in two browser windows (one private, so they are
  * two "devices"), turn sync on in one and join from the other. The parts are
  * kept in memory and are gone when the server stops; nothing reaches Vercel.
+ * Signing in: a token of the form fake.<base64url JSON claims>.sig counts as
+ * signed in here (SYNC_FAKE_AUTH, honoured by api/sync.js with the memory
+ * store only), so the account's screens can be tried with a stand-in for
+ * Firebase's SDK in place of the real one.
  * Needs `npm install` once in bible/ for the function's dependency.
  */
 import http from 'node:http';
@@ -15,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 process.env.SYNC_MEMORY_STORE = '1';
+process.env.SYNC_FAKE_AUTH = '1';
 const { default: sync } = await import('../api/sync.js');
 const { default: plan } = await import('../api/plan.js');
 const { default: record } = await import('../api/record.js');

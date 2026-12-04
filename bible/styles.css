@@ -1136,6 +1136,23 @@ footer.copyright .elsewhere a:hover { text-decoration: underline; }
 .sync-join input.sync-input { font: 500 20px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; text-align: center; }
 label.check.sync-keys { margin-top: 10px; align-items: flex-start; }
 label.check.sync-keys input { margin-top: 3px; }
+/* Your account (signin.js): the Google button as Google draws it (white, its G), the email link, the signed-in card */
+.btn.google { background: #fff; color: #1f1f1f; border-color: #747775; gap: 10px; font-weight: 600; }
+.btn.google .g-logo { display: inline-flex; flex: 0 0 auto; }
+.btn.google .g-logo svg { display: block; }
+[data-theme="dark"] .btn.google { background: #131314; color: #e3e3e3; border-color: #8e918f; }
+@media (hover: hover) and (pointer: fine) { .btn.google:hover { background: #f3f4f6; filter: none; } [data-theme="dark"] .btn.google:hover { background: #1f2021; } }
+.signin-box { margin: 10px 0 6px; }
+.signin-box .row:first-child { margin-top: 0; }
+.email-link { margin-top: 2px; }
+.email-link label.f { margin-top: 8px; }
+.account-who { margin: 0 0 4px; }
+.account-who b { display: block; }
+.account-who .muted { display: block; font-weight: 400; }
+.account-devices-head { margin-bottom: 2px; }
+ul.account-devices { margin: 0 0 6px; padding-left: 20px; color: var(--ink-2); }
+ul.account-devices li { margin: 2px 0; }
+.welcome-step .signin-box .btn.google { width: 100%; justify-content: center; white-space: normal; }
 
 /* ------------------------------------------------------------ the reflection evening (reflect.js) */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
