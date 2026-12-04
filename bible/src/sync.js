@@ -1,14 +1,33 @@
 /*
  * Sync: keeps the person's PC and phone the same.
  *
- * There is no account. On the first device "Turn on sync" makes a code of 20
- * letters and numbers; the other device joins by typing or scanning it. The
- * code is the whole secret: a key is derived from it, every part of the data
- * is locked with that key (AES-GCM) before it leaves the device, and the
- * server (api/sync.js, a small function beside the app that keeps blobs in
- * Vercel Blob) only ever sees the locked bytes under a name that is a hash
- * of the code. It cannot read notes, keys or the Church's texts, and nobody
- * without the code can find or open them.
+ * Two ways to be the same device twice:
+ *
+ * With a code (since November 2026). On the first device "Turn on sync" makes
+ * a code of 20 letters and numbers; the other device joins by typing or
+ * scanning it. The code is the whole secret: a key is derived from it, every
+ * part of the data is locked with that key (AES-GCM) before it leaves the
+ * device, and the server (api/sync.js, a small function beside the app that
+ * keeps blobs in Vercel Blob) only ever sees the locked bytes under a name
+ * that is a hash of the code. It cannot read notes, keys or the Church's
+ * texts, and nobody without the code can find or open them. Nobody can
+ * recover a lost code either: when the minister's phone and laptop were
+ * stolen (December 2026) everything the code locked went with them.
+ *
+ * Signed in (since December 2026, account.js). The person signs in with their
+ * Google account or an email link, and the account is the sync: the same
+ * parts, locked the same way, go to acct/<uid>/ on the server, under a token
+ * Firebase gives each signed-in device. The key is not derived from a secret
+ * the person must keep; the server made it once for the account and hands it
+ * to every device that signs in, so a new device brings everything back with
+ * nothing but the sign-in. "Sign out everywhere" has the server refuse every
+ * token from before that moment: a lost device stops receiving anything and
+ * signs itself out the next time it tries (kicked). The copy of a signed-in
+ * account is readable by the server, unlike a code's; that is the trade.
+ *
+ * config says which: {code, …} or {account: uid, …}. A device that signs in
+ * while it syncs with a code leaves the code sync (everything on the device
+ * goes into the account instead).
  *
  * The data goes in parts (notes, preparations, settings, pasted text,
  * the Catechism text, the Guides, the theology Claude wrote, the altar
@@ -26,6 +45,7 @@ import { toast } from './ui.js';
 import { state, db, DEFAULT_SETTINGS, SECRET, DEVICE_ONLY, onChange, getCatechismText, applyRemoteSettings, applyRemoteList, applyRemoteTexts, applyRemoteCatechism, syncGet, syncPut, syncDel } from './store.js';
 import { mergeCollection, mergeSettings, mergeSingle } from './merge.js';
 import * as Cat from './catechism.js';
+import * as Account from './account.js';
 
 export const PARTS = ['notes', 'sermons', 'settings', 'texts', 'catechism', 'guides', 'theology', 'liturgy', 'seating', 'choir', 'reminders', 'plans', 'handbooks'];
 const API = 'api/sync';
@@ -33,7 +53,8 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0, O, 1 or I: nothi
 const CODE_LENGTH = 20;
 const MAX_PART = 4 * 1024 * 1024;   // the server takes 4.5 MB per request
 
-let config = null;         // {code, carryKeys, enabledAt, lastAt}
+let config = null;         // {code, carryKeys, enabledAt, lastAt} with a code; {account: uid, carryKeys, enabledAt, lastAt} signed in
+let account = null;        // signed in: what the server last said of the account ({devices, validAfter, email, name}), and when (at)
 let etags = {};            // part -> the ETag of the server copy this device last saw (and merged)
 let dirty = {};            // part -> true while this device holds changes the server has not got
 const gen = {};            // part -> a counter that moves on every local change, so a change made during a sync is not marked as sent
@@ -44,9 +65,15 @@ const watchers = new Set();
 
 /* ---------------------------------------------------------------- status */
 
-/** {on, busy, lastAt, error, ready}: ready is true once the settings have been read from the database. */
-export function getStatus() { return { ...status, code: config ? config.code : '', carryKeys: config ? config.carryKeys !== false : true }; }
+/** {on, busy, lastAt, error, ready, code, account, devices}: ready is true once the settings have been read from the database. */
+export function getStatus() {
+  return { ...status, code: config && config.code || '', account: config && config.account || '', devices: account ? account.devices : [], carryKeys: config ? config.carryKeys !== false : true };
+}
 export function isOn() { return !!config; }
+/** '' when off, 'code' with a code, 'account' when signed in. */
+export function mode() { return !config ? '' : config.account ? 'account' : 'code'; }
+/** Does this device hold changes the server has not got? */
+export function hasUnsent() { return Object.values(dirty).some(Boolean); }
 
 /** fn(status) is called whenever the status changes; returns the function that stops the calls. */
 export function onStatus(fn) { watchers.add(fn); return () => watchers.delete(fn); }
@@ -77,6 +104,28 @@ export function parseCode(text) {
 /** The link a QR code or a message carries: opening it on the other device offers to join. */
 export function linkFor(code) {
   return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}#sync/${code}`;
+}
+
+/** Signed in: the account's key, who the server says is signed in, and the devices seen, from GET api/sync?account. */
+async function deriveAccount() {
+  const dev = Account.thisDevice();
+  const headers = dev ? { 'X-Sync-Device': dev.id, 'X-Sync-Device-Kind': dev.kind } : {};
+  const r = await request(`${API}?account`, { cache: 'no-store', headers });
+  if (!r.ok) throw await serverError(r);
+  const info = await r.json();
+  const raw = Uint8Array.from(atob(info.key || ''), c => c.charCodeAt(0));
+  if (raw.length !== 32) throw new Error(t('The server sent no key for your account. Try again in a moment.'));
+  cryptoKey = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  account = { devices: Array.isArray(info.devices) ? info.devices : [], validAfter: info.validAfter || 0, email: info.email || '', name: info.name || '', at: Date.now() };
+  notify();
+}
+
+const ACCOUNT_AGAIN_MS = 10 * 60 * 1000;   // the device list is asked for again at most this often
+
+/** Asks the server again about the account (the devices seen), for the Settings screen. Quiet when it fails. */
+export async function refreshAccount() {
+  if (!config || !config.account) return;
+  try { await deriveAccount(); } catch (e) { /* the status line says what is wrong */ }
 }
 
 async function derive(code) {
@@ -132,12 +181,26 @@ async function serverError(r) {
   const code = body && body.error;
   if (r.status === 503 && code === 'no-store') return new Error(t('The server has no storage for sync yet. It is switched on once in Vercel (see the setup steps); until then nothing can be sent.'));
   if (r.status === 413) return new Error(t('One part of your data is too big to send.'));
+  if (r.status === 401 && code === 'signed-out') return Object.assign(new Error(t('This device was signed out of your account.')), { signedOut: true });
+  if (r.status === 401) return Object.assign(new Error(t('The server could not check your sign-in. Try again in a moment.')), { retry: true });
+  if (r.status === 503 && code === 'no-account') return new Error(t('Signing in is not switched on on the server yet.'));
   const e = new Error(t('The server answered {status}.', { status: r.status + (body && body.message ? ' ' + body.message : '') }));
   e.retry = r.status >= 500;   // a hiccup on the server or in the store: worth another go in a moment
   return e;
 }
 
-function partUrl(part) { return `${API}?id=${id}&part=${part}`; }
+function partUrl(part) { return config && config.account ? `${API}?part=${part}` : `${API}?id=${id}&part=${part}`; }
+
+/** fetch(), with the account's token when this device is signed in. Throws a TypeError offline, as fetch does; {signedOut} when Firebase no longer holds the sign-in here. */
+async function request(url, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (config && config.account) {
+    const token = await Account.token();
+    if (!token) throw Object.assign(new Error(t('This device was signed out of your account.')), { signedOut: true });
+    headers.Authorization = 'Bearer ' + token;
+  }
+  return fetch(url, { ...opts, headers });
+}
 
 /*
  * Which copy of a part the server holds travels in X-Sync-Etag and goes back
@@ -152,7 +215,7 @@ function etagOf(r) { return bare(r.headers.get('X-Sync-Etag') || r.headers.get('
 async function fetchPart(part) {
   const headers = {};
   if (etags[part]) headers['X-Sync-If-None-Match'] = etags[part];
-  const r = await fetch(partUrl(part), { cache: 'no-store', headers });
+  const r = await request(partUrl(part), { cache: 'no-store', headers });
   if (r.status === 304) return { unchanged: true };
   if (r.status === 404) return { missing: true };
   if (r.status === 410) throw Object.assign(new Error('gone'), { gone: true });
@@ -170,7 +233,7 @@ async function sendPart(part, obj, etag) {
   if (body.length > MAX_PART) throw new Error(t('Too big to sync: {part} ({mb} MB). It stays on this device.', { part: partName(part), mb: (body.length / 1048576).toFixed(1) }));
   const headers = { 'Content-Type': 'application/octet-stream' };
   if (etag) headers['X-Sync-If-Match'] = etag; else headers['X-Sync-If-None-Match'] = '*';
-  const r = await fetch(partUrl(part), { method: 'PUT', cache: 'no-store', headers, body });
+  const r = await request(partUrl(part), { method: 'PUT', cache: 'no-store', headers, body });
   if (r.status === 412 || r.status === 409) return null;
   if (!r.ok) throw await serverError(r);
   const out = await r.json().catch(() => ({}));
@@ -296,7 +359,8 @@ async function run() {
   notify();
   const changed = new Set();
   try {
-    if (!cryptoKey) await derive(config.code);
+    if (config.account) { if (!cryptoKey || !account || Date.now() - account.at > ACCOUNT_AGAIN_MS) await deriveAccount(); }
+    else if (!cryptoKey) await derive(config.code);
     for (let round = 0; round < 4; round++) {
       let r;
       try {
@@ -320,6 +384,7 @@ async function run() {
       toast(t('The copy on the server was deleted from another device, so sync is off here. Everything on this device stays.'), true);
       return changed;
     }
+    if (e && e.signedOut) { await kicked(); return changed; }
     status.error = e.message || String(e);
     if (!(e instanceof TypeError)) console.warn('sync', e);   // a TypeError is the network being away: nothing to log
     if (e instanceof TypeError) status.error = t('No connection. The app syncs when it is back.');
@@ -362,9 +427,22 @@ async function saveConfig() { await syncPut('config', config); }
 /** Reads this device's sync settings. Called once at start, before start(). */
 export async function init() {
   const [c, e, d] = await Promise.all([syncGet('config'), syncGet('etags'), syncGet('dirty')]);
-  config = c && c.code ? c : null;
+  config = c && (c.code || c.account) ? c : null;
   etags = (e && typeof e === 'object') ? e : {};
   dirty = (d && typeof d === 'object') ? d : {};
+  const me = Account.user();
+  if (me && (!config || config.account !== me.uid)) {
+    // signed in here, but the sync is not this account's (its row was lost, or a code's): the account takes over, and everything on the device goes into it
+    config = { account: me.uid, carryKeys: config ? config.carryKeys !== false : true, enabledAt: new Date().toISOString(), lastAt: '' };
+    etags = {};
+    dirty = Object.fromEntries(PARTS.map(p => [p, true]));
+    await Promise.all([saveConfig(), syncPut('etags', etags), syncPut('dirty', dirty)]);
+  } else if (!me && config && config.account) {
+    // the account was signed out here: nothing syncs until a sign-in; everything on the device stays
+    config = null;
+    etags = {}; dirty = {};
+    await Promise.all([syncDel('config'), syncDel('etags'), syncDel('dirty')]);
+  }
   status.on = !!config;
   status.lastAt = config ? config.lastAt || '' : '';
   status.ready = true;
@@ -390,14 +468,27 @@ export function start() {
     }
   });
   window.addEventListener('online', () => schedule(500));
+  Account.onStatus(s => { if (!s.user && config && config.account) disable(); });   // signed out here (by hand, or Firebase lost the session): the account's sync stops, the device keeps what it has
   setInterval(() => { if (config && document.visibilityState === 'visible' && !running && !timer) syncNow(); }, 5 * 60 * 1000);
   if (config) schedule(700);
+}
+
+/**
+ * The server refused this device's sign-in: "Sign out everywhere" was used,
+ * or Firebase no longer holds the session here. The sync stops and the
+ * device signs out; everything on it stays, and merges back into the account
+ * at the next sign-in, so nothing written offline is lost.
+ */
+async function kicked() {
+  await disable();
+  await Account.signOut().catch(() => {});
+  toast(t('This device was signed out of your account. Everything on it stays. Sign in again under Settings → Your account to carry on.'), true);
 }
 
 /** Does the server hold anything under this code? Used before joining, so a mistyped code is caught. */
 export async function probe(code) {
   await derive(code);
-  const r = await fetch(partUrl('settings'), { cache: 'no-store' });
+  const r = await fetch(`${API}?id=${id}&part=settings`, { cache: 'no-store' });
   if (r.status === 404 || r.status === 410) return false;
   if (!r.ok) throw await serverError(r);
   return true;
@@ -405,7 +496,9 @@ export async function probe(code) {
 
 /** Turns sync on with a new code (the first device) or with the code of another device (join). Everything here merges with what is on the server. */
 export async function enable(code, { carryKeys = true } = {}) {
+  if (config && config.account) throw new Error(t('You are signed in: your account keeps your devices the same, so a code is not needed.'));
   config = { code, carryKeys, enabledAt: new Date().toISOString(), lastAt: '' };
+  account = null;
   etags = {};
   dirty = Object.fromEntries(PARTS.map(p => [p, true]));
   cryptoKey = null;
@@ -423,6 +516,58 @@ export async function enable(code, { carryKeys = true } = {}) {
   }
 }
 
+/**
+ * The account signed in here (account.js) becomes this device's sync: a code
+ * sync stops, and everything on the device merges with the account's copy on
+ * the server (newer wins, nothing is lost), as a join with a code does.
+ */
+export async function enableAccount(uid) {
+  if (config && config.code) await disable();
+  config = { account: uid, carryKeys: true, enabledAt: new Date().toISOString(), lastAt: '' };
+  etags = {};
+  dirty = Object.fromEntries(PARTS.map(p => [p, true]));
+  cryptoKey = null; account = null;
+  status.on = true; status.lastAt = ''; status.error = '';
+  await saveConfig();
+  await syncPut('etags', etags);
+  await syncPut('dirty', dirty);
+  notify();
+  await syncNow();
+  if (!config) throw new Error(t('This device was signed out of your account.'));   // the server refused the sign-in at once (kicked)
+  if (status.error) {
+    // the first sync failed: do not leave a half-joined device behind
+    const msg = status.error;
+    await disable();
+    throw new Error(msg);
+  }
+}
+
+/**
+ * Every device of the account, this one too, has to sign in again: from now
+ * on the server refuses every token from an earlier sign-in. A lost device
+ * stops receiving anything and signs itself out the next time it is online.
+ * This device's last changes go up first; then it signs out, keeping its
+ * copy.
+ */
+export async function signOutEverywhere() {
+  if (!config || !config.account) return;
+  await syncNow();
+  if (status.error) throw new Error(status.error);
+  const r = await request(`${API}?account=signout`, { method: 'POST', cache: 'no-store' });
+  if (!r.ok) throw await serverError(r);
+  await disable();
+  await Account.signOut();
+}
+
+/** Deletes the account's copy on the server and signs every device out, this one too. What is on each device stays there. */
+export async function deleteAccountCopy() {
+  if (!config || !config.account) return;
+  const r = await request(`${API}?account`, { method: 'DELETE', cache: 'no-store' });
+  if (!r.ok) throw await serverError(r);
+  await disable();
+  await Account.signOut();
+}
+
 /** Whether the keys travel from this device, and whether it takes them from the server. */
 export async function setCarryKeys(on) {
   if (!config) return;
@@ -438,7 +583,7 @@ export async function setCarryKeys(on) {
 /** Stops syncing on this device. Everything on the device stays; the copy on the server stays for the other devices. */
 export async function disable() {
   clearTimeout(timer); timer = null;
-  config = null; cryptoKey = null; id = '';
+  config = null; cryptoKey = null; id = ''; account = null;
   etags = {}; dirty = {};
   status.on = false; status.lastAt = ''; status.error = ''; status.busy = false;
   await Promise.all([syncDel('config'), syncDel('etags'), syncDel('dirty')]);
@@ -448,6 +593,7 @@ export async function disable() {
 /** Deletes the copy on the server and stops syncing here. The other devices keep what they have and stop finding anything to sync with. */
 export async function deleteRemote() {
   if (!config) return;
+  if (config.account) return deleteAccountCopy();
   if (!cryptoKey) await derive(config.code);
   const r = await fetch(`${API}?id=${id}`, { method: 'DELETE', cache: 'no-store' });
   if (!r.ok) throw await serverError(r);

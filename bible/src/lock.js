@@ -27,12 +27,18 @@
  * him to choose a password. A device without his key and without a lock
  * never shows the helper: that is every visitor's device.
  *
+ * Since December 2026 the minister signs in (account.js). A signed-in device
+ * is his by that alone: the helper is open there wherever his key is, the
+ * password is not asked, and signing out hides it again. The password lock
+ * stays for the devices that still sync with a code.
+ *
  * The password is taken as typed, with the ends trimmed, the spaces inside
  * made single and capitals made small, so a slip of the Shift key does not
  * lock anyone out. Four characters at least; a few words are advised.
  */
 import { state, saveSetting } from './store.js';
 import { t } from './i18n.js';
+import * as Account from './account.js';
 
 const ITERATIONS = 200000;
 export const MIN_LENGTH = 4;
@@ -50,13 +56,17 @@ export function lock() {
 export function hasLock() { return !!lock(); }
 
 /**
- * May this device use the whole helper? With a lock: once the password was
- * typed here (and not since a newer password). Without one: wherever the
- * minister's own key is, as before the lock existed.
+ * May this device use the whole helper? Signed in (account.js, December
+ * 2026): yes, wherever the account's key is; the sign-in is the lock, and
+ * signing out hides the helper again. Otherwise, with a lock: once the
+ * password was typed here (and not since a newer password). Without one:
+ * wherever the minister's own key is, as before the lock existed.
  */
 export function unlocked() {
+  const key = !!(state.settings.aiKey || '').trim();
+  if (Account.isSignedIn()) return key;
   const l = lock();
-  return l ? state.settings.helperOpen === l.at : !!(state.settings.aiKey || '').trim();
+  return l ? state.settings.helperOpen === l.at : key;
 }
 
 export function locked() { return !unlocked(); }

@@ -6,10 +6,11 @@ the New Apostolic Church refers to each verse, theological background to every b
 of the Bible (and, with Claude, to any chapter or passage), and a guided path from a
 text word to a divine service with printable sermon notes and a cue card.
 
-Like the other apps in this repository it is a static site: no build step, no
-login. It is built from the `bible/` folder as its own Vercel project. The one
-piece of server code is `api/sync.js`, a Vercel function that stores the locked
-parts of the sync between the person's devices (see "Sync" below).
+Like the other apps in this repository it is a static site: no build step. It is
+built from the `bible/` folder as its own Vercel project. The one piece of server
+code is `api/sync.js`, a Vercel function that stores the locked parts of the sync
+between the person's devices (see "Sync" below) and, since December 2026, checks
+the sign-in of a device and keeps each account's copy (see "Your account").
 On a phone, open the link and use "Add to Home Screen". The user manual is
 `help.html` (the Help button in the app).
 
@@ -701,3 +702,36 @@ to `parseRef`. The Vercel project for this app has its root directory set to `bi
 - pdf.js: Apache License 2.0 (`vendor/pdfjs.LICENSE`).
 - PptxGenJS and JSZip: MIT (`vendor/pptxgen.LICENSE`).
 - Montserrat: © The Montserrat Project Authors; Caladea: © The Caladea Project Authors; Carlito: © The Carlito Project Authors; all SIL Open Font License 1.1 (`vendor/fonts/OFL-Montserrat.txt`, `vendor/fonts/OFL-Caladea.txt`, `vendor/fonts/OFL-Carlito.txt`).
+
+## Your account
+
+Until December 2026 the only way to have the same notes on two devices was the
+sync code: twenty letters that nobody can recover. When the minister's phone and
+laptop were stolen, the code went with them and so did everything it locked. Now
+the person can sign in instead (`src/account.js`, `src/signin.js`): with the
+Google account on the device, or with a link sent to their email. The sign-in is
+Firebase Authentication, in a Firebase project of the minister's own; its web
+config is in `src/account-config.js` (public values, as every Firebase page
+carries), and while `enabled` is false there the app shows no Sign in and works
+as before. The SDK is loaded from Google's CDN the first time it is needed and
+kept by `sw.js`.
+
+A signed-in device syncs with its account: the same parts, locked the same way,
+go to `acct/<uid>/` on the server under `Authorization: Bearer <ID token>`.
+`api/sync.js` checks the token itself against Google's published keys (no
+Firebase server library) and hands the device the account's key, 32 random bytes
+it made once per account (`acct/<uid>/key.bin`). That is the trade: unlike a
+code's copy, the server can read an account's copy, which is what lets a new
+device bring everything back with nothing but the sign-in. "Sign out everywhere"
+writes `validAfter` into `acct/<uid>/meta.json`; a token from an earlier sign-in
+is answered 401 `signed-out`, and that device stops syncing and signs itself out,
+keeping what it has (offline work is never thrown away; it merges back at the
+next sign-in). The meta also lists the devices seen (kind and last day), for the
+card under Settings → Your account. Signing out of a device takes the account's
+things off it unless "Keep a copy" is ticked (`store.js wipeProfile`). A signed-in
+device needs no password for the AI helper (`lock.js`): the sign-in is the lock.
+
+`tools/dev_server.mjs` accepts a made-up token (`fake.<base64url claims>.sig`,
+`SYNC_FAKE_AUTH`, memory store only) so the screens can be tried without
+Firebase; `node tools/test_account_api.mjs` checks the function, including the
+real token check with a certificate made for the test.

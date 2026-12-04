@@ -42,8 +42,11 @@
  *
  * #sync/<code> is the link a sync QR code or "Copy link" carries: it opens
  * Settings and offers to join with that code (sync.js keeps the devices the
- * same from then on). When a sync brings changes from another device, the
- * open screen is redrawn, unless the person is typing in it.
+ * same from then on). Since December 2026 the person can sign in instead
+ * (account.js, signin.js): the account is then the sync, and a sign-in link
+ * sent by email opens the app with ?oobCode=… in the address, which
+ * Signin.finishAtStart() takes in. When a sync brings changes from another
+ * device, the open screen is redrawn, unless the person is typing in it.
  *
  * #fill/<code> is the deacons' link (fill.js): the service record of the
  * current service and nothing else. The app then starts as that one page
@@ -73,6 +76,8 @@ import * as Altar from './altar.js';   // Altar mode: the cue cards and the alta
 import * as Record from './record.js';   // the service record: NACSA's form, filled in after the service for the district's WhatsApp group
 import * as Mis from './mis.js';   // the Church's MIS: a section whose button opens the site itself
 import * as Sync from './sync.js';
+import * as Account from './account.js';   // who is signed in on this device (the account the sync follows)
+import * as Signin from './signin.js';   // finishes a sign-in begun before this start (an email link, Google's page coming back)
 import * as Update from './update.js';   // a newer version of the app on the site: a bar offers to load it
 import * as Fill from './fill.js';   // the deacons' link: the service record filled in on their phones
 import * as Welcome from './welcome.js';   // first-time setup: five steps on a new device, once, after the splash
@@ -270,6 +275,7 @@ async function start() {
   await load();
   const fill = Fill.codeFromHash();
   if (fill) return startFill(fill);
+  await Account.init();   // before Sync.init(): a signed-in device syncs with its account
   await Sync.init();
   applyTheme(state.settings.theme || 'system');
   applyRead(state.settings.readMode || 'book');
@@ -291,7 +297,9 @@ async function start() {
   Welcome.maybe();
   document.addEventListener('sb-sync', onSynced);
   document.addEventListener('sb-lock', route);   // the helper was unlocked or locked here (lock.js): the screen shows or hides Claude's part
+  document.addEventListener('sb-account', route);   // signed in or out here (account.js): the screen follows (Settings, the helper's parts)
   Sync.start();
+  Signin.finishAtStart();   // an email link opened the app, or Google's page sent it back: the sign-in completes and the account comes down
   Fill.start();   // the deacons' link, when there is one: their lines come into the record, and it moves on to the next service
   keepData();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

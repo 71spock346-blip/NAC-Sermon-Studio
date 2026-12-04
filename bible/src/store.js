@@ -696,6 +696,23 @@ export async function wipeAll() {
   state.deleted = { notes: {}, sermons: {}, texts: {}, guides: {}, theology: {}, liturgy: {}, seating: {}, choir: {}, reminders: {}, plans: {}, handbooks: {}, catechism: '' };
 }
 
+/**
+ * Signing out of a device that is not only the person's (signin.js):
+ * everything of the account goes from the device, but what belongs to the
+ * device itself stays: its look (theme, text size, letters), its language,
+ * that the first-time setup was seen, a visitor's own key for Theology, and
+ * its id in the account's list of devices. No deletion markers, so the
+ * account's copy keeps everything.
+ */
+export async function wipeProfile() {
+  const keep = new Set([...DEVICE_ONLY, 'uiLang', 'bookLang', 'readMode']);
+  const rows = (await db.all('settings')).filter(r => keep.has(r.key));
+  const device = await db.get('sync', 'device');
+  await wipeAll();
+  for (const r of rows) { await db.put('settings', r); state.settings[r.key] = r.value; state.settingsAt[r.key] = r.at || ''; }
+  if (device) await db.put('sync', device);
+}
+
 /* ---- what came from another device (sync.js) ----
    Written straight into the database and the in-memory state, without a
    change event, so it is not sent back. Rows the other device deleted are
