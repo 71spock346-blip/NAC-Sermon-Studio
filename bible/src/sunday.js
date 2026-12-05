@@ -210,6 +210,7 @@ function cuesLine(s, service) {
   if (!parts.length) return t('Nothing on the cards yet');
   const points = parts.filter(p => p.key === 'point').length;
   return [
+    parts.some(p => p.key === 'reading') ? t('Bible reading') : '',
     parts.some(p => p.key === 'intro') ? t('Introduction') : '',
     points ? tn(points, '{n} main point', '{n} main points') : '',
     parts.some(p => p.key === 'application') ? t('Application') : '',

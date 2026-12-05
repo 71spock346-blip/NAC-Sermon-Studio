@@ -576,7 +576,9 @@ export async function suggest(s, { service = null, guideTitle = '', signal, onPr
 /** The service in a few lines: date, occasion, congregation, text word. */
 function servicePart(s) {
   const ref = s.ref ? formatRef(s.ref, 'en') : (s.refText || '');
-  return `THE SERVICE\nDate: ${s.date || '–'}\nOccasion: ${s.occasion || '–'}\nCongregation: ${s.congregation || '–'}\nText word: ${ref || '(no reference given)'}${s.translation ? ` (${s.translation})` : ''}`;
+  // the Bible reading a member of the congregation reads after the text word, before the introduction (Jerome, 2026-12-05)
+  const reading = str(s.reading) ? `\nBible reading: ${str(s.reading)}, read aloud by a member of the congregation after the text word and before the introduction; the introduction may pick it up, but do not quote it at length.` : '';
+  return `THE SERVICE\nDate: ${s.date || '–'}\nOccasion: ${s.occasion || '–'}\nCongregation: ${s.congregation || '–'}\nText word: ${ref || '(no reference given)'}${s.translation ? ` (${s.translation})` : ''}${reading}`;
 }
 
 /** Who is listening: the age group, the minister's line about the people, and the language they will hear. */
