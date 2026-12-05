@@ -503,7 +503,9 @@ stays in whichever translation is chosen; the Catechism's text and index are Eng
   phone Sunday has the first place in the bar, and Handbooks moved under More.
 - **Preparing a service.** `src/prepare.js` walks one divine service in the order of
   the Divine Service Guide's article, so the booklet and the form can be read side by
-  side: 1 the text word (the Guide's Bible text), 2 title and message, 3 introduction
+  side: 1 the text word (the Guide's Bible text, and under it the Bible reading a member of the congregation
+  reads after it when the minister invites one: `s.reading`, filled from the Guide's reading, printed before the
+  introduction on the sermon, the notes and the cue cards and named by the voice, Jerome 2026-12-05), 2 title and message, 3 introduction
   (the Guide's own introduction can be opened beside the person's), 4 main points,
   5 context (the Guide's Context box, with key words, Catechism sections and cross
   references), 6 summary and conclusion (the application, the Guide's Summary, the

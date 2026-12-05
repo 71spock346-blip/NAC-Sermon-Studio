@@ -198,6 +198,7 @@ function blank() {
     // who is listening: the age group ('' = all ages), a line about the people, and this preparation's own humour level and language ('' = as in Settings)
     audience: prev ? prev.audience || '' : '', people: prev ? prev.people || '' : '', humour: '', lang: '',
     ref: null, refText: '', translation: Bible.source(state.settings.translation)?.short || 'KJV', translationId: state.settings.translation, text: '',
+    reading: '',   // the Bible reading a member of the congregation reads after the text word, when the minister invites one (Jerome, 2026-12-05): the Guide's, or his own; before the introduction on the papers
     theme: '', core: '', guide: '', context: '', keywords: '', catechism: [], catechismText: 'full', crossRefs: '', intro: '',
     thread: '',   // the golden thread: the one line, with a picture, that comes back under every heading (his own, or kept from Claude's build)
     points: [{ heading: '', body: '' }, { heading: '', body: '' }, { heading: '', body: '' }],
@@ -631,7 +632,7 @@ function renderEditor(root, s) {
     service: { short: t('Service'), filled: () => true,
       summary: () => [fmtDate(s.date, true), (s.congregation || '').trim(), s.occasion ? t(s.occasion) : '', s.audience ? t(AI.audienceLabel(s.audience)) : '', Hymn.numbers(s) ? t('Hymns {list}', { list: Hymn.numbers(s) }) : ''].filter(Boolean).join(' · ') || t('The date, the congregation and the occasion') },
     1: { short: t('Text'), filled: () => FILLED[1](s),
-      summary: () => (s.ref || has(s.refText) ? [s.ref ? formatRef(s.ref, lang) : s.refText.trim(), (s.translation || '').trim()].filter(Boolean).join(' · ') : none()) },
+      summary: () => (s.ref || has(s.refText) ? [s.ref ? formatRef(s.ref, lang) : s.refText.trim(), (s.translation || '').trim(), has(s.reading) ? t('Reading: {reading}.', { reading: s.reading.trim() }).replace(/\.$/, '') : ''].filter(Boolean).join(' · ') : none()) },
     2: { short: t('Title'), filled: () => FILLED[2](s),
       summary: () => withAi(short(s.title) || short(s.theme) || short(s.core) || short(s.guide) || none(), s.breakdown) },
     3: { short: t('Intro'), filled: () => FILLED[3](s), summary: () => short(s.intro) || none() },
@@ -900,6 +901,12 @@ function renderEditor(root, s) {
       saHolder,
     ]));
   drawSa();
+  // the Bible reading a member of the congregation reads after the text word, when the minister invites one (Jerome, 2026-12-05: "please always add
+  // that into the sermon before the introduction part"): the Guide's reading fills in (guides.js prefill); it stands before the introduction on
+  // the sermon, the notes, the cue cards and in the voice, as a reference only (the verses are never printed), and opens here with a tap
+  container.append(
+    field(t('Bible reading'), 'reading', { line: true, placeholder: t('e.g. Romans 8:31-39'), hint: t('A member of the congregation reads it after the text word, when you invite one. The Guide\'s reading fills in by itself; leave it empty when there is none. It stands before the introduction on the sermon, the notes and the cue cards.') }),
+    versesUnder(() => s.reading));
 
   // ---- 2. the title and message, as the Guide prints them under its Bible text; the Guide's article is at hand here
   step(2, t('Title and message'), { line: t('First the Guide\'s title and message, then the core thought in your own words.'), more: t('As the Guide gives them: first the title, then the message. Then write the core thought in your own words. The Guide gives the direction; the sermon is how it reaches this congregation.') },
@@ -1902,7 +1909,7 @@ function renderEditor(root, s) {
   ]));
 
   // ---- output
-  step('✓', t('Print or save'), { line: t('The sermon notes, the sermon in large type, and the cue cards for the altar.'), more: t('The sermon notes carry everything above, in the order of the steps. The sermon is the text alone, in reading order and in large clear type: the text word, the introduction, the main points, the application, the summary and the conclusion. The Illustrations box is not part of it: an illustration you worked into a part is there already. The cue cards are upright A5 cards for the altar: under each heading only short cues in strong colours, with # between them, as on your own cards. Read shows the sermon or the cards on the screen in large type. On the screen, tap a Bible reference to read the verse; the papers and the voice leave the verses out.') });
+  step('✓', t('Print or save'), { line: t('The sermon notes, the sermon in large type, and the cue cards for the altar.'), more: t('The sermon notes carry everything above, in the order of the steps. The sermon is the text alone, in reading order and in large clear type: the text word, the Bible reading, the introduction, the main points, the application, the summary and the conclusion. The Illustrations box is not part of it: an illustration you worked into a part is there already. The cue cards are upright A5 cards for the altar: under each heading only short cues in strong colours, with # between them, as on your own cards. Read shows the sermon or the cards on the screen in large type. On the screen, tap a Bible reference to read the verse; the papers and the voice leave the verses out.') });
   async function run(make, how) {
     try {
       await Cat.loadText().catch(() => false);

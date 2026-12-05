@@ -98,6 +98,15 @@ test('the parts of the cards: his own cues first, the app\'s while a line is emp
   // without a Guide and without text, the introduction has no cues, but is still a line to type in
   const bare = cueParts({ points: [] }, { lang: 'en' });
   assert.deepEqual(bare.map(p => p.key), ['intro', 'application', 'conclusion']);
+  // the Bible reading a member of the congregation reads after the text word: a part of its own before the introduction, the reference and the word to invite the reader as its cues
+  const read = cueParts({ ...s, reading: 'Romans 8:31-39' }, { service, lang: 'en' });
+  assert.deepEqual(read.map(p => p.key), ['reading', 'intro', 'point', 'point', 'point', 'application', 'conclusion']);
+  assert.deepEqual(cuesOf(read[0]), ['Romans 8:31-39', 'Invite a reader']);
+  assert.equal(read[0].stale, false);
+  assert.deepEqual(cuesOf(cueParts({ ...s, reading: 'Romeine 8:31-39' }, { service, lang: 'af' })[0]), ['Romeine 8:31-39', 'Nooi \'n leser']);
+  const typedRead = cueParts({ ...s, reading: 'Romans 8:31-39', cues: { reading: '# Sister Mary reads # Romans 8' } }, { service, lang: 'en' });
+  assert.deepEqual(cuesOf(typedRead[0]), ['Sister Mary reads', 'Romans 8'], 'his own cues for the reading win');
+  assert.equal(cueParts({ ...s, reading: '  ' }, { service, lang: 'en' })[0].key, 'intro', 'no reading, no part');
   assert.deepEqual(cuesOf(bare[0]), []);
 });
 
