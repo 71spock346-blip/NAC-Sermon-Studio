@@ -722,6 +722,13 @@ footer.copyright .elsewhere a:hover { text-decoration: underline; }
   #tab-prepare.editing .step-chip.all { margin-top: 6px; justify-content: center; }
 }
 .points .point { border-radius: var(--radius); padding: 12px; margin: 12px 0; background: var(--card); }
+/* the head of a main point (prepare.js renderPoints): its number, the heading, the Guide mark, then the arrows that move it up or down and the cross that takes it out.
+   On a narrow phone the three buttons drop to a line of their own under the heading, to the right, so the heading keeps its room; on a tablet or a PC all is one line */
+.points .point > .row.line.point-head { flex-wrap: wrap; row-gap: 4px; }
+.points .point > .row.line.point-head > textarea.oneline { flex: 1 1 170px; }
+.point-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; }
+.point-tools .icon:disabled { opacity: .3; cursor: default; }
+.point-tools .icon.del { margin-left: 8px; }
 .pill.guide { flex: 0 0 auto; color: var(--accent-text); background: var(--accent-soft); border-color: transparent; }   /* a main point from the Guide */
 .points .point > textarea { margin-top: 8px; }
 /* the person's own thought on a main point, and the questions Claude asked about it with the answers (prepare.js talkRow) */

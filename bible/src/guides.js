@@ -290,6 +290,30 @@ export function mainPoints(service) {
   return list.map((x, i) => ({ n: i + 1, ...x }));
 }
 
+/**
+ * The Guide's main points in the order of a preparation. The minister may
+ * move main point 1, 2, 3 around under step 4 (Jerome, 2026-12-05: "is it
+ * possible to move the main points around?"), so the parts stand here as he
+ * has them: each point of his places the part it holds (by its Guide number
+ * p.guide, else by the heading), and the parts he has not got follow, in the
+ * Guide's order. Until he moves one, the Guide's order stands, a part he took
+ * out included. [{n, guide, heading, body}]: `n` is the place in his order,
+ * `guide` the part's number in the article (mainPoints' n), which a point
+ * keeps wherever it is moved, so that it stays matched.
+ */
+export function pointsInOrder(service, s) {
+  const pts = mainPoints(service);
+  const order = [];
+  for (const p of (s && s.points) || []) {
+    if (!p || (!(p.heading || '').trim() && !(p.body || '').trim())) continue;
+    const g = pts.find(x => x.n === p.guide) || pts.find(x => same(x.heading, p.heading));
+    if (g && !order.includes(g.n)) order.push(g.n);
+  }
+  const moved = order.some((n, i) => i > 0 && n < order[i - 1]);
+  const list = moved ? [...order.map(n => pts[n - 1]), ...pts.filter(x => !order.includes(x.n))] : pts;
+  return list.map((x, i) => ({ n: i + 1, guide: x.n, heading: x.heading, body: x.body }));
+}
+
 /** The main points of a preparation as they stand, when none of them is written yet. */
 const pointsEmpty = s => !(s.points || []).some(p => p && ((p.heading || '').trim() || (p.body || '').trim()));
 

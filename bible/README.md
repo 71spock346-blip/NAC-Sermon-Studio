@@ -353,7 +353,10 @@ stays in whichever translation is chosen; the Catechism's text and index are Eng
   Guide starts with them, `ai.js` gives the model that list as fixed and `alignPoints` holds the answer to it (a point
   the model adds is left out, one it leaves out stays in the Guide's words), and without the article the model is told
   to propose none and to say so, unless the minister wrote the points himself or the service is a funeral or a
-  wedding, which the Guide has no article for. Every answer is written in short sentences and everyday words, shaped
+  wedding, which the Guide has no article for. The minister may move a point up or down under step 4 (the arrows
+  beside its heading, 2026-12-05): each point keeps its number in the Guide (`guide`), `guides.js pointsInOrder`
+  gives the Guide's parts in his order, and the model (told that the order is his), `alignPoints`, the notes, the
+  sermon, the cue cards and the reflection slides all follow it. Every answer is written in short sentences and everyday words, shaped
   for the people the preparation names (age group, a line about the congregation, its own language) with the humour
   level the person chose (none at a funeral or a service for the departed) and the person's own note on how they preach
   (Settings → AI helper). Any suggestion can first be put into the person's own words in place: a tap on its
