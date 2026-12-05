@@ -41,7 +41,10 @@
  * preparation taken from a service starts with them, "Take the main points
  * from the Guide" under step 4 fetches them again, and Claude's points are
  * the Guide's in plain words, each going into its own box. A point from the
- * Guide carries a small "Guide" mark. Under each point the person can write
+ * Guide carries a small "Guide" mark, and its number in the Guide (p.guide),
+ * which it keeps when the arrows beside its heading move it up or down
+ * (Jerome, 2026-12-05): the numbers, the papers, the cards, the slides and
+ * Claude all follow his order (guides.js pointsInOrder). Under each point the person can write
  * their own thought on it. Before "Suggest the sermon" builds anything,
  * Claude reads those thoughts (ai.js readThoughts) and, where one is unclear,
  * asks about it in a sheet; the questions and answers stay under the point
@@ -1146,8 +1149,8 @@ function renderEditor(root, s) {
 
   // ---- 4. the main points: the parts of the Guide's article, in its order (they always come from the Guide)
   step(4, t('Main points'), { line: t('The parts of the Guide\'s article, in its order, are main point 1, 2, 3.'), more: AI.unlocked()
-    ? t('The parts of the Guide\'s article, each under its own heading, are main point 1, 2, 3, in the Guide\'s order. Each point stands on the text. Plain words, short sentences. Under each point you can write your own thought on it. "Weave my thought into this point" puts it into that point only and leaves the rest as it is; "Suggest the sermon" weaves all your thoughts into the whole sermon. Claude asks you first when something is unclear. Under each point, tap a verse it names, such as John 3:16, to read it there, in the translation of the text word. The verses are not printed or read aloud. The golden thread is the one line, with a picture, that comes back under every heading: write your own, or leave the box empty and Claude finds one.')
-    : t('The parts of the Guide\'s article, each under its own heading, are main point 1, 2, 3, in the Guide\'s order. Each point stands on the text. Plain words, short sentences. Under each point, tap a verse it names, such as John 3:16, to read it there, in the translation of the text word. The verses are not printed or read aloud.') },
+    ? t('The parts of the Guide\'s article, each under its own heading, are main point 1, 2, 3, in the Guide\'s order. Move a point up or down with the arrows beside its heading: the numbers, the notes, the sermon, the cue cards and Claude all follow your order. Each point stands on the text. Plain words, short sentences. Under each point you can write your own thought on it. "Weave my thought into this point" puts it into that point only and leaves the rest as it is; "Suggest the sermon" weaves all your thoughts into the whole sermon. Claude asks you first when something is unclear. Under each point, tap a verse it names, such as John 3:16, to read it there, in the translation of the text word. The verses are not printed or read aloud. The golden thread is the one line, with a picture, that comes back under every heading: write your own, or leave the box empty and Claude finds one.')
+    : t('The parts of the Guide\'s article, each under its own heading, are main point 1, 2, 3, in the Guide\'s order. Move a point up or down with the arrows beside its heading: the numbers, the notes, the sermon and the cue cards follow your order. Each point stands on the text. Plain words, short sentences. Under each point, tap a verse it names, such as John 3:16, to read it there, in the translation of the text word. The verses are not printed or read aloud.') },
     () => clearStep(4, t('the main points'), [], {
       clear: () => { const kept = s.points || []; s.points = [{ heading: '', body: '' }]; renderPoints(); return kept; },
       restore: kept => { s.points = kept; renderPoints(); },
@@ -1357,9 +1360,17 @@ function renderEditor(root, s) {
       const woven = p.weave ? weavePanel(p, i) : null;
       if (woven) thought.addEventListener('input', woven.stale);
       const open = AI.unlocked();   // the thought, Claude's questions and the weave belong to the helper (lock.js); locked, the point is just its text
+      // the arrows move the point up or down (Jerome, 2026-12-05); its number, the papers, the cards and Claude follow the new order; the cross takes it out, with Undo
+      const tools = el('div', { class: 'point-tools' }, [
+        el('button', { class: 'icon move-up', type: 'button', text: '▲', 'aria-label': t('Move main point {n} up', { n: i + 1 }), title: t('Move main point {n} up', { n: i + 1 }), disabled: i === 0 ? true : null, onclick: () => movePoint(i, -1) }),
+        el('button', { class: 'icon move-down', type: 'button', text: '▼', 'aria-label': t('Move main point {n} down', { n: i + 1 }), title: t('Move main point {n} down', { n: i + 1 }), disabled: i === s.points.length - 1 ? true : null, onclick: () => movePoint(i, 1) }),
+        el('button', { class: 'icon del', type: 'button', 'aria-label': t('Remove this point'), title: t('Remove this point'), text: '✕', onclick: () => {
+          const [gone] = s.points.splice(i, 1); touch(); renderPoints();
+          toast(t('Main point removed.'), false, () => { s.points.splice(i, 0, gone); touch(); renderPoints(); });
+        } }),
+      ]);
       pointsBox.append(el('div', { class: 'point' }, [
-        el('div', { class: 'row line' }, [el('span', { class: 'step-n small', text: i + 1 }), head, mark,
-          el('button', { class: 'icon del', type: 'button', 'aria-label': t('Remove this point'), text: '✕', onclick: () => { s.points.splice(i, 1); touch(); renderPoints(); } })]),
+        el('div', { class: 'row line point-head' }, [el('span', { class: 'step-n small', text: i + 1 }), head, mark, tools]),
         body,
         versesUnder(() => p.body),
         open ? el('label', { class: 'f thought' }, [title(t('My thought on this point')), thought]) : null,
@@ -1373,12 +1384,30 @@ function renderEditor(root, s) {
     const fromGuide = link ? Guides.mainPoints(link.service) : [];
     pointsBox.append(el('div', { class: 'row' }, [
       el('button', { class: 'btn small ghost', type: 'button', text: t('Add a point'), onclick: () => { s.points.push({ heading: '', body: '' }); touch(); renderPoints(); } }),
-      fromGuide.length ? el('button', { class: 'btn small ghost', type: 'button', text: t('Take the main points from the Guide'), onclick: () => usePoints(fromGuide.map(p => ({ ...p, from: 'guide' })), t('Main points taken from the Guide.')) }) : null,
+      fromGuide.length ? el('button', { class: 'btn small ghost', type: 'button', text: t('Take the main points from the Guide'), onclick: () => usePoints(fromGuide.map(p => ({ ...p, guide: p.n, from: 'guide' })), t('Main points taken from the Guide.')) }) : null,
       fromGuide.length ? el('span', { class: 'muted small', text: tn(fromGuide.length, 'The Guide\'s article has {n} main point.', 'The Guide\'s article has {n} main points.') }) : null,
     ]));
   }
   renderPoints();
   container.append(pointsBox);
+  /**
+   * Main point i moves one place up (d = -1) or down (d = 1), with all that
+   * hangs on it: its Guide number, its thought, the questions, its cues. The
+   * arrow it was tapped with stays under the finger, on the point that moved,
+   * so that one more tap moves it again, and the point stays in view.
+   */
+  function movePoint(i, d) {
+    const j = i + d;
+    if (!s.points || j < 0 || j >= s.points.length) return;
+    const [p] = s.points.splice(i, 1);
+    s.points.splice(j, 0, p);
+    touch(); renderPoints();
+    const node = pointsBox.querySelectorAll('.point')[j];
+    if (!node) return;
+    const btn = node.querySelector(d < 0 ? '.move-up' : '.move-down'), other = node.querySelector(d < 0 ? '.move-down' : '.move-up');
+    (btn && !btn.disabled ? btn : other).focus({ preventScroll: true });
+    node.scrollIntoView({ block: 'nearest' });
+  }
   /**
    * Claude weaves the person's thought on one main point into that point
    * only (ai.js weaveThought). Where the thought is unclear, Claude asks
@@ -1717,34 +1746,37 @@ function renderEditor(root, s) {
   function usePoint(p) {
     s.points = s.points && s.points.length ? s.points : [];
     const pts = s.points;
-    const same = x => (p.from === 'guide' && x.guide === p.n) || [p.heading, p.source].filter(Boolean).some(h => norm(h) === norm(x.heading));
+    const gn = guideN(p);
+    const same = x => (gn && x.guide === gn) || [p.heading, p.source].filter(Boolean).some(h => norm(h) === norm(x.heading));
     let slot = pts.find(same);
     if (slot) {
       const old = { ...slot };
       if (!(slot.heading || '').trim() || norm(slot.heading) === norm(p.source)) slot.heading = p.heading;
       slot.body = p.body;
-      if (p.from === 'guide') slot.guide = p.n;
+      if (gn) slot.guide = gn;
       touch(); renderPoints();
       toast(t('Main point {n} filled in.', { n: pts.indexOf(slot) + 1 }), false, () => { Object.assign(slot, old); touch(); renderPoints(); });
       return;
     }
-    slot = (p.from === 'guide' && pts[p.n - 1] && emptyPoint(pts[p.n - 1])) ? pts[p.n - 1] : pts.find(emptyPoint);
+    slot = (gn && pts[p.n - 1] && emptyPoint(pts[p.n - 1])) ? pts[p.n - 1] : pts.find(emptyPoint);
     if (!slot) { slot = { heading: '', body: '' }; pts.push(slot); }
     slot.heading = p.heading; slot.body = p.body;
-    if (p.from === 'guide') slot.guide = p.n; else delete slot.guide;
+    if (gn) slot.guide = gn; else delete slot.guide;
     touch(); renderPoints();
     toast(t('Added as main point {n}.', { n: pts.indexOf(slot) + 1 }));
   }
+  /** The Guide's number of a point Claude or the Guide gave (`guide`; a suggestion kept from before 2026-12-05 has it as `n`, when the order was always the Guide's); 0 for a point that is not the Guide's. */
+  function guideN(p) { return p.from === 'guide' ? (p.guide || p.n || 0) : 0; }
   /** All the main points at once, in their order: into empty boxes as they are, otherwise, after asking, in place of what is there (undoable). */
   async function usePoints(list, done) {
     const have = (s.points || []).filter(x => !emptyPoint(x));
     if (have.length && !await confirmBox(tn(have.length, 'Replace the main point you have with these {k}? You can undo it straight after.', 'Replace the {n} main points you have with these {k}? You can undo it straight after.', { k: list.length }), t('Replace'), true)) return;
     const old = s.points;
     // the thoughts stay with their points: by the Guide's number, the heading, or the place
-    const mine = (p, i) => (old || []).find(x => x && p.from === 'guide' && x.guide === p.n) || (old || []).find(x => x && norm(x.heading) && norm(x.heading) === norm(p.heading)) || (old || [])[i] || {};
+    const mine = (p, i) => (old || []).find(x => x && guideN(p) && x.guide === guideN(p)) || (old || []).find(x => x && norm(x.heading) && norm(x.heading) === norm(p.heading)) || (old || [])[i] || {};
     s.points = list.map((p, i) => {
       const was = mine(p, i);
-      return { heading: p.heading, body: p.body, ...(p.from === 'guide' ? { guide: p.n } : {}), ...(was.thought ? { thought: was.thought } : {}), ...(was.talk ? { talk: was.talk } : {}), ...(was.read ? { read: was.read } : {}), ...(was.cues ? { cues: was.cues, ...(was.cuesFor ? { cuesFor: was.cuesFor } : {}) } : {}) };
+      return { heading: p.heading, body: p.body, ...(guideN(p) ? { guide: guideN(p) } : {}), ...(was.thought ? { thought: was.thought } : {}), ...(was.talk ? { talk: was.talk } : {}), ...(was.read ? { read: was.read } : {}), ...(was.cues ? { cues: was.cues, ...(was.cuesFor ? { cuesFor: was.cuesFor } : {}) } : {}) };
     });
     touch(); renderPoints();
     toast(done || t('All main points added.'), false, have.length ? () => { s.points = old; touch(); renderPoints(); } : null);
@@ -1784,7 +1816,9 @@ function renderEditor(root, s) {
   function pointsHint(a, below) {
     if (!(a.points || []).length) return '';   // nothing to put anywhere: the note says why
     const box = below ? t('Each goes into its own box below.') : t('Each goes into its own box under step 4.');
-    if (a.pointsFrom === 'guide' || a.pointsFrom === 'article') return t('The Guide\'s main points, in its order.') + ' ' + box;
+    // in his order where he moved the Guide's parts around under step 4 (each point carries its Guide number)
+    const moved = (a.points || []).some((p, i) => p.guide && p.guide !== i + 1);
+    if (a.pointsFrom === 'guide' || a.pointsFrom === 'article') return (moved ? t('The Guide\'s main points, in your order.') : t('The Guide\'s main points, in its order.')) + ' ' + box;
     if (a.pointsFrom === 'own') return t('Your main points, filled in.') + ' ' + box;
     return below ? t('Each goes into the next empty main point.') : t('Each goes into the next empty main point under step 4.');
   }
