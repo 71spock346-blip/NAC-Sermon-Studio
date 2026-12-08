@@ -72,18 +72,20 @@ const norm = v => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
 /**
  * The main points for the slide: the Guide's headed parts when the
  * preparation follows a Guide (in the language of the slides when that Guide
- * is loaded), else the headings of the preparation's own points. `bodies`
+ * is loaded), in the order the minister set under step 4 where he moved them
+ * (guides.js pointsInOrder), else the headings of the preparation's own
+ * points. `bodies`
  * holds what was said under each, for the facilitator's notes: the
  * preparation's own words for the point when the sermon is in the language of
  * the slides, else the Guide's.
  */
 export function pointsOf(s, lang) {
   const svc = serviceIn(s, lang) || (Guides.findService(s) || {}).service;
-  const fromGuide = svc ? Guides.mainPoints(svc) : [];
+  const fromGuide = svc ? Guides.pointsInOrder(svc, s) : [];
   if (fromGuide.length) {
     const mine = AI.langOf(s) === lang ? (s.points || []).filter(p => p && (p.body || '').trim()) : [];
     const bodyOf = p => {
-      const own = mine.find(x => x.guide === p.n) || mine.find(x => norm(x.heading) && norm(x.heading) === norm(p.heading));
+      const own = mine.find(x => x.guide === p.guide) || mine.find(x => norm(x.heading) && norm(x.heading) === norm(p.heading));
       return own ? own.body : p.body;
     };
     return { list: fromGuide.map(p => p.heading), bodies: fromGuide.map(bodyOf), guide: true };

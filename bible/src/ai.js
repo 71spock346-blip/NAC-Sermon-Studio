@@ -28,7 +28,8 @@
  * One rule stands over both: the main points of the sermon come from the
  * Divine Service Guide, never from Claude. The parts of the Guide's article,
  * each under its own heading, are main point 1, 2, 3 and so on, in the
- * Guide's order (guides.js mainPoints). suggest() and outline() give the model
+ * Guide's order, or in the order the minister set when he moved them under
+ * step 4 (guides.js pointsInOrder). suggest() and outline() give the model
  * that list as fixed, tell it so, and alignPoints() holds the answer to it:
  * a point the model adds is left out, one it leaves out is kept in the Guide's
  * words. Without a linked article the model gets the minister's own points
@@ -76,7 +77,7 @@ import { t } from './i18n.js';
 import { parseRef, formatRef, bookName } from './books.js';
 import * as Bible from './bible.js';
 import * as Cat from './catechism.js';
-import { mainPoints } from './guides.js';
+import { pointsInOrder } from './guides.js';
 import * as Lock from './lock.js';
 
 export { unlocked, locked, hasLock } from './lock.js';
@@ -527,7 +528,7 @@ Rules:
 - Stay faithful to the Bible text and to the doctrine of the New Apostolic Church as the Catechism states it. Lean on the Catechism text given below where it speaks to the matter. Cite Catechism sections only by numbers that appear in the index given below, and never state what a section says unless its text is given. Where you draw on a section, say what it says in plain words.
 - The message of the service gives the direction. The suggestions serve that message and do not pull the text elsewhere.
 - Cross references: five to eight passages that genuinely shed light on the text or the message, each with one line on how it connects. Give each reference with the English book name, chapter and verse(s). Do not quote the verse.
-${pointsRule(where.mode, 'suggest')}
+${pointsRule(where, 'suggest')}
 - The application: one short application for the congregation, drawn from the main points and the message, shaped for the people who will be listening (see below).
 - Answer the context questions in two to four short sentences each.
 - Where a part leans on another Bible verse, name it in brackets as book chapter:verse, such as (John 3:16): the minister taps it in the app to read the whole verse, so quote at most a few of its words yourself.
@@ -575,7 +576,9 @@ export async function suggest(s, { service = null, guideTitle = '', signal, onPr
 /** The service in a few lines: date, occasion, congregation, text word. */
 function servicePart(s) {
   const ref = s.ref ? formatRef(s.ref, 'en') : (s.refText || '');
-  return `THE SERVICE\nDate: ${s.date || '–'}\nOccasion: ${s.occasion || '–'}\nCongregation: ${s.congregation || '–'}\nText word: ${ref || '(no reference given)'}${s.translation ? ` (${s.translation})` : ''}`;
+  // the Bible reading a member of the congregation reads after the text word, before the introduction (Jerome, 2026-12-05)
+  const reading = str(s.reading) ? `\nBible reading: ${str(s.reading)}, read aloud by a member of the congregation after the text word and before the introduction; the introduction may pick it up, but do not quote it at length.` : '';
+  return `THE SERVICE\nDate: ${s.date || '–'}\nOccasion: ${s.occasion || '–'}\nCongregation: ${s.congregation || '–'}\nText word: ${ref || '(no reference given)'}${s.translation ? ` (${s.translation})` : ''}${reading}`;
 }
 
 /** Who is listening: the age group, the minister's line about the people, and the language they will hear. */
@@ -644,30 +647,39 @@ const norm = v => str(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
  *   free     a funeral or a wedding, which the Guide has no article for, and
  *            nothing written: Claude may propose the points from the text
  *   none     no article and nothing written: Claude must propose none
- * Gives {mode, anchors: [{n, heading, body, from}]}; the anchors are the fixed
- * list the model is held to, empty for article, free and none.
+ * Gives {mode, anchors: [{n, guide, heading, body, from}], moved}; the anchors
+ * are the fixed list the model is held to, empty for article, free and none.
+ * In mode guide they stand in the minister's order where he moved the Guide's
+ * parts around under step 4 (`moved`; guides.js pointsInOrder): `n` is the
+ * place in that order, `guide` the part's number in the Guide's article,
+ * which his point carries as p.guide wherever it stands.
  */
 export function pointAnchors(s, service) {
   if (service) {
-    const pts = mainPoints(service);
-    if (pts.length) return { mode: 'guide', anchors: pts.map(p => ({ ...p, from: 'guide' })) };
+    const pts = pointsInOrder(service, s);
+    if (pts.length) return { mode: 'guide', anchors: pts.map(p => ({ ...p, from: 'guide' })), moved: pts.some(p => p.guide !== p.n) };
   }
   const own = (s.points || []).filter(p => p && (p.heading || '').trim()).map((p, i) => ({ n: i + 1, heading: p.heading.trim(), body: (p.body || '').trim(), from: 'own' }));
-  if (own.length) return { mode: 'own', anchors: own };
-  if (service) return { mode: 'article', anchors: [] };
-  if (NO_GUIDE_OCCASION.test(s.occasion || '')) return { mode: 'free', anchors: [] };
-  return { mode: 'none', anchors: [] };
+  if (own.length) return { mode: 'own', anchors: own, moved: false };
+  if (service) return { mode: 'article', anchors: [], moved: false };
+  if (NO_GUIDE_OCCASION.test(s.occasion || '')) return { mode: 'free', anchors: [], moved: false };
+  return { mode: 'none', anchors: [], moved: false };
 }
 
-/** The rule on the main points for the system prompt; `job` is 'suggest' or 'outline'. */
-function pointsRule(mode, job) {
+/** The anchor a point of the minister's stands on: the Guide's part whose number it carries, else the one with its heading; null when there is none. */
+const anchorOf = (anchors, p) => (p && p.guide && anchors.find(x => x.guide === p.guide)) || anchors.find(x => norm(x.heading) && norm(x.heading) === norm(p && p.heading)) || null;
+
+/** The rule on the main points for the system prompt; `where` is what pointAnchors gave, `job` is 'suggest' or 'outline'. */
+function pointsRule({ mode, moved }, job) {
   const body = job === 'outline'
     ? 'Write the body of each point from what the Guide says under that heading: five to eight short sentences in plain words, as the minister could say them: the scene of the text or an everyday picture first, then what the Guide says there, what the text word says there and what it asks of the people, with the golden thread in it.'
     : 'For each point, say in two or three short sentences what the text word gives it: which words of the text carry it, and what it means for the people.';
   const never = 'The main points of the sermon come from the Church\'s Divine Service Guide, never from you.';
   switch (mode) {
     case 'guide':
-      return `- ${never} The parts of the Guide's article, each under its own heading, are the main points, in the Guide's order: main point 1 is the first part, main point 2 the second, and so on. They stand under THE MAIN POINTS, FROM THE GUIDE below. Keep that number and that order. The heading of a point is the Guide's heading, in the language of the sermon; put the Guide's own words in "source". ${body} Add no point of your own and leave none out. Where the minister has written a point in his own words, keep his wording.`;
+      return `- ${never} The parts of the Guide's article, each under its own heading, are the main points${moved
+        ? ', in the order the minister set for this sermon (he moved the Guide\'s parts around under step 4; the number in brackets after a heading is the part\'s place in the Guide\'s article): main point 1 is the part listed first, main point 2 the second, and so on. They stand under THE MAIN POINTS, FROM THE GUIDE, IN THE ORDER THE MINISTER SET below. Keep that number and that order, his order, even where the Guide\'s article has them the other way round.'
+        : ', in the Guide\'s order: main point 1 is the first part, main point 2 the second, and so on. They stand under THE MAIN POINTS, FROM THE GUIDE below. Keep that number and that order.'} The heading of a point is the Guide's heading, in the language of the sermon; put the Guide's own words in "source". ${body} Add no point of your own and leave none out. Where the minister has written a point in his own words, keep his wording.`;
     case 'own':
       return `- ${never} The Guide's article is not given here with its parts, but the minister has written the main points under step 4 from his Guide; they stand under THE MAIN POINTS below. Keep them: that number, that order, his headings (put his heading in "source"). ${body} Add no point of your own and leave none out.`;
     case 'article':
@@ -680,8 +692,8 @@ function pointsRule(mode, job) {
 }
 
 /** The fixed list of main points for the user turn, as pointAnchors found them. */
-function pointsPart({ mode, anchors }) {
-  if (mode === 'guide') return 'THE MAIN POINTS, FROM THE GUIDE (fixed: this number, this order, these headings)\n' + anchors.map(a => `${a.n}. ${a.heading}${a.body ? '\n' + a.body : ''}`).join('\n\n');
+function pointsPart({ mode, anchors, moved }) {
+  if (mode === 'guide') return `THE MAIN POINTS, FROM THE GUIDE${moved ? ', IN THE ORDER THE MINISTER SET' : ''} (fixed: this number, this order, these headings)\n` + anchors.map(a => `${a.n}. ${a.heading}${moved ? ` (part ${a.guide} of the Guide's article)` : ''}${a.body ? '\n' + a.body : ''}`).join('\n\n');
   if (mode === 'own') return 'THE MAIN POINTS, AS THE MINISTER WROTE THEM FROM THE GUIDE (fixed: this number, this order, his headings)\n' + anchors.map(a => `${a.n}. ${a.heading}${a.body ? ' – ' + a.body : ''}`).join('\n');
   if (mode === 'article') return 'THE MAIN POINTS\nThe article above has no headings over its parts: take the main points from its paragraphs, in order, as the rules say.';
   if (mode === 'free') return 'THE MAIN POINTS\nThis service has no article in the Guide: propose them from the text and the message, as the rules say.';
@@ -696,7 +708,7 @@ function pointsPart({ mode, anchors }) {
 function ownPointsLine(s, { anchors }) {
   const own = (s.points || []).filter(p => p && ((p.heading || '').trim() || (p.body || '').trim()));
   const lines = own.map((p, i) => {
-    const a = anchors.find(x => x.n === p.guide) || anchors.find(x => norm(x.heading) === norm(p.heading));
+    const a = anchorOf(anchors, p);
     const untouched = a && norm(p.heading) === norm(a.heading) && norm(p.body) === norm(a.body);
     if (untouched) return '';   // still the Guide's own words, as prefilled
     return `Main point ${i + 1}: ${p.heading || ''}${p.body ? ' – ' + p.body : ''}${a ? ` (his words for the Guide's point ${a.n}: keep his wording)` : ' (not in the Guide: not a main point; say so in the note)'}`;
@@ -752,7 +764,7 @@ function alignPoints(items, { mode, anchors }, service) {
   if (left.length && left.length === holes.length) { holes.forEach((i, k) => { slots[i] = left[k]; }); left.length = 0; }
   const points = anchors.map((a, i) => {
     const p = slots[i];
-    return { n: a.n, heading: (p && p.heading) || a.heading, body: p ? p.body : a.body, why: p ? p.why : '', source: a.heading, from: a.from, asGiven: !p, thread: p ? p.thread : '', feeling: p ? p.feeling : '' };
+    return { n: a.n, ...(a.guide ? { guide: a.guide } : {}), heading: (p && p.heading) || a.heading, body: p ? p.body : a.body, why: p ? p.why : '', source: a.heading, from: a.from, asGiven: !p, thread: p ? p.thread : '', feeling: p ? p.feeling : '' };
   });
   return { points, dropped: left.length };
 }
@@ -905,7 +917,7 @@ function outlineSystem(lang, humour, where, thoughts, ownThread) {
   return `You help a minister of the New Apostolic Church build an unscripted sermon for a divine service. The Bible text and the message of the service are given; the message comes from the Church's Divine Service Guide and sets the direction: the Guide is the skeleton of the sermon. Your task is to propose how the sermon is best built on it: one golden thread that runs through every heading, an introduction that stands on the Guide's own introduction and opens, after the welcome, with a hook the whole sermon answers, the main points as the Guide gives them, each standing on the text and set in its scene, an application for the congregation, a conclusion that leads to the altar, and a few illustrations, with the feeling each part carries. For each part say in one short line why it works here. The minister decides; he takes what serves him.
 
 Rules:
-${pointsRule(where.mode, 'outline')}
+${pointsRule(where, 'outline')}
 - The introduction, the application, the conclusion and the illustrations are yours to propose, but each stands on those main points and on the message: the introduction opens the door to the first point, the application and the conclusion gather the points up, and every illustration serves one of them. Nothing pulls away from them.
 - The introduction stands on the Guide's own Introduction where the article gives one (under THE ARTICLE IN THE DIVINE SERVICE GUIDE, after "Introduction:"): the Guide is the skeleton here too. Take its thought and its direction and say them in the minister's plain words for these people; never leave it out, never copy it word for word, and add nothing that pulls away from it. Where the Guide gives no introduction, build it from the text and the message.
 - As the Church's Guide for Ministers asks of every sermon (4.5.4), the introduction first makes the people feel welcome, in a sentence or two in the minister's own warm words. Then comes the hook: one or two sentences that make the people sit up and want to hear the rest, taken from the Guide's introduction or from the text (a question they cannot answer yet, a scene they know from their own week, something in the text that surprises, a tension the sermon will resolve). It grabs because it is true and because it is about them, never a trick. The whole sermon answers the hook, the golden thread is first heard in it, and it leads straight to the first main point. Put the hook in "hook", in one short line, so the minister finds it.
@@ -1055,7 +1067,7 @@ export function pointThoughts(s, where) {
   const out = [];
   (s.points || []).forEach((p, i) => {
     if (!p || !str(p.thought)) return;
-    const anchor = anchors.find(x => x.n === p.guide) || anchors.find(x => norm(x.heading) && norm(x.heading) === norm(p.heading)) || null;
+    const anchor = anchorOf(anchors, p);
     out.push({ id: `T${out.length + 1}`, i, p, anchor });
   });
   return out;
@@ -1224,7 +1236,7 @@ export async function weaveThought(s, i, { service = null, guideTitle = '', sign
   const p = (s.points || [])[i];
   if (!p || !str(p.thought)) throw new Error(t('Write your thought on this point first.'));
   const where = pointAnchors(s, service);
-  const anchor = where.anchors.find(x => x.n === p.guide) || where.anchors.find(x => norm(x.heading) && norm(x.heading) === norm(p.heading)) || null;
+  const anchor = anchorOf(where.anchors, p);
   const parts = [servicePart(s), peoplePart(s, lang), preacherPart()].filter(Boolean);
   if (s.text) parts.push(`THE TEXT\n${s.text}`);
   parts.push(messagePart(s, service, guideTitle));

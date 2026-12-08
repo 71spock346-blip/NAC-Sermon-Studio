@@ -262,6 +262,8 @@ export function sermonPdf(s) {
     if (s.core) w.para(s.core);
   }
   if (s.guide) { w.heading(tl(L, 'From the Divine Service Guide')); w.para(s.guide); }
+  // the Bible reading a member of the congregation reads after the text word: before the introduction, as in the service (Jerome, 2026-12-05); the reference, never the verses
+  if ((s.reading || '').trim()) { w.heading(tl(L, 'Bible reading')); w.para(tl(L, '{reading}, read by a member of the congregation.', { reading: s.reading.trim() })); }
   // 3. the introduction
   if (s.intro) { w.heading(tl(L, 'Introduction')); w.para(s.intro); }
   // 4. the main points, with the golden thread that runs through them first
@@ -326,7 +328,7 @@ function placeOf(text) {
 function fromBoxes(s) {
   const points = (s.points || []).filter(p => p && ((p.heading || '').trim() || (p.body || '').trim())).map((p, i) => ({ n: i + 1, heading: (p.heading || '').trim(), body: (p.body || '').trim(), extras: [] }));
   const after = { intro: [], application: [], conclusion: [] };
-  return { intro: (s.intro || '').trim(), points, summary: (s.summary || '').trim(), application: (s.application || '').trim(), conclusion: (s.conclusion || '').trim(), after, thread: (s.thread || '').trim(), thoughts: [], outline: null };
+  return { reading: (s.reading || '').trim(), intro: (s.intro || '').trim(), points, summary: (s.summary || '').trim(), application: (s.application || '').trim(), conclusion: (s.conclusion || '').trim(), after, thread: (s.thread || '').trim(), thoughts: [], outline: null };
 }
 
 /**
@@ -345,7 +347,7 @@ function fromOutline(s, a) {
   };
   for (const x of a.illustrations || []) if ((x.body || '').trim()) put(x.serves, { kind: 'illustration', title: (x.title || '').trim(), body: x.body.trim() });
   if (a.lighter && (a.lighter.text || '').trim()) put(a.lighter.where, { kind: 'lighter', body: a.lighter.text.trim() });
-  return { intro: ((a.intro && a.intro.text) || '').trim(), points, summary: '', application: (a.application || '').trim(), conclusion: (a.conclusion || '').trim(), after, thread: (s.thread || '').trim() || threadText(a.thread), thoughts: a.thoughts || [], outline: a };
+  return { reading: (s.reading || '').trim(), intro: ((a.intro && a.intro.text) || '').trim(), points, summary: '', application: (a.application || '').trim(), conclusion: (a.conclusion || '').trim(), after, thread: (s.thread || '').trim() || threadText(a.thread), thoughts: a.thoughts || [], outline: a };
 }
 
 /** The feeling a part of the outline carries, as a line to print under its heading: "Hope: …"; '' when the outline does not say. */
@@ -384,8 +386,9 @@ export function sermonParts(s, { outline = null } = {}) {
 
 /**
  * The sermon itself, in reading order and in large clear type, to read from:
- * the text word, the introduction, the main points, the application, the
- * summary and the conclusion. From the boxes of the preparation (without the
+ * the text word, the Bible reading a member of the congregation reads after
+ * it, the introduction, the main points, the application, the summary and
+ * the conclusion. From the boxes of the preparation (without the
  * Illustrations box of step 7, see fromBoxes), or, with `outline`, as Claude
  * built it, each of its illustrations under the part it serves, with where
  * the person's thoughts went at the end.
@@ -424,6 +427,8 @@ export function sermonTextPdf(s, { outline = null } = {}) {
   // the feeling a part carries, under its heading, as the outline gave it (not read aloud: speech.js skips it)
   const feel = (part, n = 0) => { const f = feelingLine(c.outline, part, n); if (f) w.para(f, { style: 'italic', size: 9.5, color: MUTED, after: 1.5 }); };
 
+  // the Bible reading, between the text word and the introduction as in the service (Jerome, 2026-12-05): the reference and who reads it, never the verses
+  if (c.reading) { w.heading(tl(L, 'Bible reading')); w.para(tl(L, '{reading}, read by a member of the congregation.', { reading: c.reading }), read); }
   if (c.intro) { w.heading(tl(L, 'Introduction')); feel('intro'); w.para(c.intro, read); extras(c.after.intro); }
   for (const p of c.points) {
     w.ensure(24);   // a point's heading and the start of its text stay on one page
@@ -590,6 +595,7 @@ export function drawCueCards(doc, s, { service = null } = {}) {
 
 /** The heading of a part of the cue cards, as the cards and the lines under "Print or save" name it (cues.js cueParts); `l` is the sermon's language for the cards themselves, left out for the form. */
 export function cueHeading(part, l) {
+  if (part.key === 'reading') return tl(l, 'Bible reading');
   if (part.key === 'intro') return part.guide ? tl(l, 'Introduction, from the Guide') : tl(l, 'Introduction');
   if (part.key === 'point') return part.heading ? `${part.i + 1}. ${part.heading}` : tl(l, 'Main point {n}', { n: part.i + 1 });
   return part.key === 'application' ? tl(l, 'Application') : tl(l, 'Conclusion');

@@ -34,7 +34,7 @@ export const FILE_APP = 'nac-study-bible-preparation';
 
 /** The parts of a preparation that travel: the boxes of the form, nothing of the device or of Claude. */
 const KEYS = ['date', 'congregation', 'occasion', 'title', 'hymns', 'audience', 'people', 'lang',
-  'ref', 'refText', 'translation', 'translationId', 'text',
+  'ref', 'refText', 'translation', 'translationId', 'text', 'reading',
   'theme', 'core', 'guide', 'context', 'keywords', 'catechism', 'catq', 'catechismText', 'crossRefs',
   'intro', 'summary', 'application', 'illustrations', 'conclusion', 'cues', 'cuesFor'];
 const TEXT = new Set(KEYS.filter(k => !['hymns', 'ref', 'catechism', 'catq', 'cues', 'cuesFor'].includes(k)));   // the keys that hold one string

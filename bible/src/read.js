@@ -24,7 +24,7 @@ import * as SA from './biblesa.js';   // "Read in Afrikaans on BibleSA ↗" besi
 
 /**
  * The sermon in reading order, from the boxes of the preparation or, with
- * `outline`, as Claude built it: the text word, the introduction, the main
+ * `outline`, as Claude built it: the text word, the Bible reading, the introduction, the main
  * points, the application, the summary and the conclusion, with each
  * illustration under the part it serves, as "The sermon" prints it.
  */
@@ -56,6 +56,8 @@ export function fillSermon(art, s, parts = sermonParts(s)) {
       put(...paras(x.body, x.kind === 'text' ? '' : 'read-in', s));
     }
   };
+  // the Bible reading, between the text word and the introduction as in the service (Jerome, 2026-12-05); its reference opens the passage with a tap
+  if (c.reading) section(tl(L, 'Bible reading'), tl(L, '{reading}, read by a member of the congregation.', { reading: c.reading }));
   if (c.intro) section(tl(L, 'Introduction'), c.intro, c.after.intro, ['intro']);
   for (const p of c.points) section(`${p.n}. ${p.heading}`.trim(), p.body, p.extras, ['point', p.n]);
   if (c.application) section(tl(L, 'Application for the congregation'), c.application, c.after.application, ['application']);

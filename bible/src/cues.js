@@ -144,7 +144,8 @@ function wordIn(w, have) {
  * an own cue is not in its text now and the minister has not kept them for
  * this text (keepOwn): the text changed after they were written. Every part is listed,
  * with or without cues, so that the lines under "Print or save" can be drawn
- * from it; a main point only when it has a heading, text or cues of its own.
+ * from it; a main point only when it has a heading, text or cues of its own,
+ * and the Bible reading (before the introduction) only when there is one.
  * `service`: the Guide's article the preparation is linked to, whose
  * introduction stands in for the minister's while his is empty.
  */
@@ -156,6 +157,9 @@ export function cueParts(s, { service = null, lang = 'en' } = {}) {
     part.stale = part.missing.length > 0 && (sig || '') !== textSig(part.text);
     return part;
   };
+  // the Bible reading a member of the congregation reads after the text word, before the introduction (Jerome, 2026-12-05): the reference is its cue, with a word to invite the reader
+  const reading = String(s.reading || '').trim();
+  if (reading || splitCues(typed.reading).length) parts.push(checked({ key: 'reading', own: splitCues(typed.reading), auto: reading ? [reading, READER[lang] || READER.en] : [], text: reading }, sigs.reading));
   const intro = introText(s, service);
   parts.push(checked({ key: 'intro', guide: !!(intro && intro.guide), own: splitCues(typed.intro), auto: intro ? autoCues(intro.text, lang) : [], text: intro ? intro.text : '' }, sigs.intro));
   (s.points || []).forEach((p, i) => {
@@ -191,6 +195,9 @@ export function introText(s, service) {
   }).join('\n');
   return text ? { text, guide: true } : null;
 }
+
+/* The cue after the reading's reference: the minister invites someone from the congregation to read it. */
+const READER = { en: 'Invite a reader', af: 'Nooi \'n leser' };
 
 /* ------------------------------------------------------------- one cue */
 

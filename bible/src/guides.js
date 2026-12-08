@@ -261,14 +261,31 @@ function oldNotes(service) {
  */
 export function upgrade(s) {
   const link = findService(s);
-  if (!link || (s.summary || '').trim()) return false;
+  if (!link) return false;
+  const reading = upgradeReading(s, link.service, link.guide);
+  if ((s.summary || '').trim()) return reading;
   const old = oldNotes(link.service);
-  if (!old || (s.guide || '').trim() !== old.trim()) return false;
+  if (!old || (s.guide || '').trim() !== old.trim()) return reading;
   const ctx = (link.service.context || '').trim();
   const mine = (s.context || '').trim();
   if (ctx && !mine.includes(ctx)) s.context = mine ? `${ctx}\n\n${mine}` : ctx;
   s.summary = summaryText(link.service);
   s.guide = '';
+  return true;
+}
+
+/**
+ * A preparation from before the Bible reading had a box of its own
+ * (2026-12-05): the Guide's reading, which the app had put as a line among
+ * the cross references, moves into s.reading, once; a preparation made since
+ * has the key (blank()), empty or not, and is left alone.
+ */
+function upgradeReading(s, service, guide) {
+  if (!service.reading || s.reading !== undefined) return false;
+  const line = tl(guide.language, '{reading} – reading suggested in the Guide', { reading: service.reading });
+  const refs = String(s.crossRefs || '');
+  if (refs.includes(line)) s.crossRefs = refs.split('\n').filter(l => l.trim() !== line.trim()).join('\n').trim();
+  s.reading = service.reading;
   return true;
 }
 
@@ -288,6 +305,30 @@ export function mainPoints(service) {
     ? parts.map(x => ({ heading: x.heading.trim(), body: (x.body || '').trim() }))
     : (service.summary || []).map(x => ({ heading: String(x || '').trim(), body: '' })).filter(x => x.heading);
   return list.map((x, i) => ({ n: i + 1, ...x }));
+}
+
+/**
+ * The Guide's main points in the order of a preparation. The minister may
+ * move main point 1, 2, 3 around under step 4 (Jerome, 2026-12-05: "is it
+ * possible to move the main points around?"), so the parts stand here as he
+ * has them: each point of his places the part it holds (by its Guide number
+ * p.guide, else by the heading), and the parts he has not got follow, in the
+ * Guide's order. Until he moves one, the Guide's order stands, a part he took
+ * out included. [{n, guide, heading, body}]: `n` is the place in his order,
+ * `guide` the part's number in the article (mainPoints' n), which a point
+ * keeps wherever it is moved, so that it stays matched.
+ */
+export function pointsInOrder(service, s) {
+  const pts = mainPoints(service);
+  const order = [];
+  for (const p of (s && s.points) || []) {
+    if (!p || (!(p.heading || '').trim() && !(p.body || '').trim())) continue;
+    const g = pts.find(x => x.n === p.guide) || pts.find(x => same(x.heading, p.heading));
+    if (g && !order.includes(g.n)) order.push(g.n);
+  }
+  const moved = order.some((n, i) => i > 0 && n < order[i - 1]);
+  const list = moved ? [...order.map(n => pts[n - 1]), ...pts.filter(x => !order.includes(x.n))] : pts;
+  return list.map((x, i) => ({ n: i + 1, guide: x.n, heading: x.heading, body: x.body }));
 }
 
 /** The main points of a preparation as they stand, when none of them is written yet. */
@@ -334,8 +375,8 @@ export function prefill(s, guide, i, { force = false, fresh = false, lang = fals
   set('theme', svc.message);
   box('context', svc.context, before && before.service.context);
   box('summary', summaryText(svc), before && summaryText(before.service));
-  // the line about the reading goes in the Guide's language, like the rest the Guide gives this preparation
-  if (svc.reading && !(s.crossRefs || '').includes(svc.reading)) s.crossRefs = (s.crossRefs ? s.crossRefs.trim() + '\n' : '') + tl(guide.language, '{reading} – reading suggested in the Guide', { reading: svc.reading });
+  // the Bible reading a member of the congregation reads after the text word (Jerome, 2026-12-05): its own box under step 1, and before the introduction on the papers
+  set('reading', svc.reading);
   s.catechism = s.catechism || [];
   for (const n of svc.catechismRefs || []) {
     const sec = Cat.section(n);
@@ -352,7 +393,7 @@ export function prefill(s, guide, i, { force = false, fresh = false, lang = fals
  * Moves a preparation to the same service in the other language's Guide
  * (partnerOf). Whatever still holds the words of the Guide it followed until
  * now takes the other Guide's words: the Bible text, the title, the message,
- * the Context and Summary boxes, the reading among the cross references, and
+ * the Context and Summary boxes, the Bible reading, and
  * the heading and the words of each main point taken from the Guide, one by
  * one. What the person wrote stays as it is, and so do their thoughts on the
  * points. The sermon is then preached in the other language.
@@ -375,7 +416,8 @@ export function switchEdition(s) {
   swap('theme', a.message, b.message);
   swap('context', a.context, b.context);
   swap('summary', summaryText(a), summaryText(b));
-  if (a.reading && b.reading && (s.crossRefs || '').includes(a.reading)) s.crossRefs = s.crossRefs.replace(a.reading, b.reading);
+  swap('reading', a.reading, b.reading);
+  if (a.reading && b.reading && (s.crossRefs || '').includes(a.reading)) s.crossRefs = s.crossRefs.replace(a.reading, b.reading);   // a preparation from before the reading's own box
   const was = mainPoints(a), now = mainPoints(b);
   const fits = was.length === now.length;
   if (fits) {

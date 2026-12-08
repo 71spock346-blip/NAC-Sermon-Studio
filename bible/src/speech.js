@@ -6,7 +6,7 @@
  * (settings.voiceKey, kept on the device like the Anthropic key: out of any
  * backup, carried to the other device only with "Carry my keys"). What is
  * read is the same text as "The sermon" in pdf.js (sermonParts): the text
- * word, the introduction, the main points, the application, the summary and
+ * word, the Bible reading, the introduction, the main points, the application, the summary and
  * the conclusion, with the illustrations under the parts they serve, from the
  * boxes of the preparation or from the outline Claude built. The headings
  * are spoken in the language of the preparation, not of the app.
@@ -266,6 +266,8 @@ export function script(s, { outline = null } = {}) {
   if ((s.text || '').trim()) push('', clean(s.text, l, true));
   if ((s.title || s.theme || '').trim()) push('', (s.title || s.theme).trim());
   const c = parts.c;
+  // the Bible reading a member reads after the text word, before the introduction (Jerome, 2026-12-05): named, not read
+  if (c.reading) push(w('Bible reading'), clean(w('{reading}, read by a member of the congregation.').replace('{reading}', c.reading), l));
   if (c.intro) push(w('Introduction'), withExtras(c.intro, c.after.intro));
   for (const p of c.points) push(w('Main point {n}').replace('{n}', p.n) + (p.heading ? ': ' + p.heading : ''), withExtras(p.body, p.extras));
   if (c.application) push(w('Application for the congregation'), withExtras(c.application, c.after.application));
