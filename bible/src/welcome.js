@@ -5,13 +5,15 @@
  * to do, so a minister given the link needed someone beside him for an hour.
  * Now, the first time the app opens with no address on a fresh device (no
  * name, no sync, no notes, no preparations), a sheet walks through the five
- * things a new device needs, after the splash: the language; the name and
- * congregation; signing in (or the sync code from another device, or
- * starting fresh); what Church files is; and putting the app on the home screen. "Skip for now" or
- * the ✕ ends it, and it does not come back by itself: Settings → About has it
- * again ("Set up this device again"). A device already in use before this
- * version never sees it. The help page lists the same five steps under
- * "Start here".
+ * things a new device needs, after the splash: the language; signing in or
+ * creating the account (where the sign-in is set up, account-config.js), else
+ * the sync code from another device or a fresh start; the name and
+ * congregation; what Church files is; and putting the app on the home screen.
+ * Without the sign-in, the name comes before the code, as it did. "Skip for
+ * now" or the ✕ ends it, and it does not come back by itself: Settings → About
+ * has it again ("Set up this device again"). A device already in use before
+ * this version never sees it; signin.js asks such a device for the sign-in
+ * once. The help page lists the same five steps under "Start here".
  *
  * The walk never interrupts an address: a sync link (#join…), a file shared
  * to the app (#files/shared) or a bookmark opens as it always did.
@@ -88,7 +90,11 @@ export function homeRow() {
   return box;
 }
 
-let walk = null;   // the sheet while it is open
+let walk = null;       // the sheet while it is open
+let planned = false;   // maybe() has the walk on its way (it waits for the splash)
+
+/** Is the walk open, or about to open? (app.js: the sign-in at the start, signin.js, then stays away, since the walk asks it.) */
+export function showing() { return planned || !!walk; }
 
 /** Once the app stands (app.js start): opens the walk on a fresh device opened with no address, after the splash. */
 export function maybe() {
@@ -99,7 +105,8 @@ export function maybe() {
   const fresh = !S.name && !Sync.isOn() && !Account.isSignedIn() && !state.notes.length && !state.sermons.length;
   if (!fresh) { saveSetting('welcomed', true); return; }   // in use before this version: it has found its way already
   const splash = document.getElementById('splash');
-  setTimeout(() => open(), splash ? Math.max(0, 1300 - performance.now()) + 700 : 150);
+  planned = true;
+  setTimeout(() => { planned = false; open(); }, splash ? Math.max(0, 1300 - performance.now()) + 700 : 150);
 }
 
 /** Is any of the Church's texts on this device? (Church files opens after the walk when none is.) */
@@ -115,7 +122,8 @@ export function open() {
   const s = sheet(t('Welcome to the Study Bible'), { sticky: true, onclose: () => { walk = null; saveSetting('welcomed', true); } });
   walk = s;
   s.root.classList.add('welcome');
-  const steps = [languageStep, youStep, syncStep, filesStep, homeStep];
+  // with the sign-in set up it is the first thing asked after the language: the account brings the name and the rest
+  const steps = Account.enabled() ? [languageStep, syncStep, youStep, filesStep, homeStep] : [languageStep, youStep, syncStep, filesStep, homeStep];
   const ctl = {
     async next() { if (step && step.onLeave) await step.onLeave(); if (i < steps.length - 1) { i++; draw(); } else finish(); },
     async back() { if (step && step.onLeave) await step.onLeave(); if (i > 0) { i--; draw(); } },
@@ -179,8 +187,9 @@ function youStep() {
 }
 
 /**
- * 3. Sign in, another device's code, or a fresh start. The sign-in (signin.js)
- * and a join with the code (join.js) go on to the next step by themselves.
+ * Sign in or create the account (step 2), else another device's code or a
+ * fresh start (step 3 without the sign-in). The sign-in (signin.js) and a
+ * join with the code (join.js) go on to the next step by themselves.
  */
 function syncStep({ next }) {
   if (Account.isSignedIn()) {
@@ -199,9 +208,9 @@ function syncStep({ next }) {
   });
   if (Account.enabled()) {
     return {
-      title: t('Is this you, on a new device?'),
+      title: t('Sign in or create your account'),
       body: [
-        el('p', { class: 'small', text: t('Sign in, and your notes, preparations, settings and keys come to this device and follow you to every device after it; a lost device loses nothing. New here? Sign in all the same, so what you write is kept in your account from the first day.') }),
+        el('p', { class: 'small', text: t('With your Google account, or with a link sent to your email. The first sign-in creates your account. From then on your notes, preparations, settings and keys follow you to every device where you sign in, and a lost device loses nothing.') }),
         signInBox(next),
         el('p', { class: 'muted small', text: t('Without an account: the code from a device that already syncs, or an empty start. Both can still sign in later under Settings → Your account.') }),
         choice,

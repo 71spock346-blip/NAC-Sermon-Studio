@@ -42,7 +42,7 @@
  */
 import { t } from './i18n.js';
 import { toast } from './ui.js';
-import { state, db, DEFAULT_SETTINGS, SECRET, DEVICE_ONLY, onChange, getCatechismText, applyRemoteSettings, applyRemoteList, applyRemoteTexts, applyRemoteCatechism, syncGet, syncPut, syncDel } from './store.js';
+import { state, db, saveSetting, DEFAULT_SETTINGS, SECRET, DEVICE_ONLY, onChange, getCatechismText, applyRemoteSettings, applyRemoteList, applyRemoteTexts, applyRemoteCatechism, syncGet, syncPut, syncDel } from './store.js';
 import { mergeCollection, mergeSettings, mergeSingle } from './merge.js';
 import * as Cat from './catechism.js';
 import * as Account from './account.js';
@@ -482,6 +482,7 @@ export function start() {
 async function kicked() {
   await disable();
   await Account.signOut().catch(() => {});
+  await saveSetting('signinAsked', '').catch(() => {});   // the next start asks for the sign-in again (signin.js offerAtStart)
   toast(t('This device was signed out of your account. Everything on it stays. Sign in again under Settings → Your account to carry on.'), true);
 }
 

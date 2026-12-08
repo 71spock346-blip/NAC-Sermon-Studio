@@ -295,6 +295,7 @@ async function start() {
   route();
   hideSplash();
   Welcome.maybe();
+  if (!Welcome.showing()) Signin.offerAtStart();   // a device in use that is not signed in: the sign-in, once, after the splash (signin.js)
   document.addEventListener('sb-sync', onSynced);
   document.addEventListener('sb-lock', route);   // the helper was unlocked or locked here (lock.js): the screen shows or hides Claude's part
   document.addEventListener('sb-account', route);   // signed in or out here (account.js): the screen follows (Settings, the helper's parts)
