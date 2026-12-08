@@ -1159,7 +1159,7 @@ label.check.sync-keys input { margin-top: 3px; }
 .account-devices-head { margin-bottom: 2px; }
 ul.account-devices { margin: 0 0 6px; padding-left: 20px; color: var(--ink-2); }
 ul.account-devices li { margin: 2px 0; }
-.welcome-step .signin-box .btn.google { width: 100%; justify-content: center; white-space: normal; }
+.welcome-step .signin-box .btn.google, .signin-offer .signin-box .btn.google { width: 100%; justify-content: center; white-space: normal; }
 
 /* ------------------------------------------------------------ the reflection evening (reflect.js) */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

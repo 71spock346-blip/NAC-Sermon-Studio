@@ -719,7 +719,12 @@ Firebase Authentication, in a Firebase project of the minister's own; its web
 config is in `src/account-config.js` (public values, as every Firebase page
 carries), and while `enabled` is false there the app shows no Sign in and works
 as before. The SDK is loaded from Google's CDN the first time it is needed and
-kept by `sw.js`.
+kept by `sw.js`. Once enabled, the sign-in is the first thing the app asks: the
+second step of the first-time setup on a fresh device (`src/welcome.js`), and
+once, after the splash, on a device in use that is not signed in
+(`src/signin.js` offerAtStart, remembered in the device-only setting
+`signinAsked`; "Not now" leaves Settings → Your account as the way in, and a
+device that "Sign out everywhere" signed out is asked again).
 
 A signed-in device syncs with its account: the same parts, locked the same way,
 go to `acct/<uid>/` on the server under `Authorization: Bearer <ID token>`.

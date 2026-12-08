@@ -1,8 +1,9 @@
 /*
  * Signing in and out, on the screen.
  *
- * The Google button and the email link (Settings → Your account, and the
- * third step of the first-time setup), the card of a signed-in device with
+ * The Google button and the email link (Settings → Your account, the second
+ * step of the first-time setup, and the sheet at the start of a device in use
+ * that is not signed in, offerAtStart), the card of a signed-in device with
  * its devices and the ways out, the sheets, and what follows a sign-in: the
  * account becomes this device's sync (sync.js enableAccount), so the notes,
  * preparations, settings and keys of the account come down to the device and
@@ -18,7 +19,7 @@
  */
 import { el, clear, sheet, toast, busy, confirmBox, fmtDate } from './ui.js';
 import { t, tn } from './i18n.js';
-import { wipeProfile } from './store.js';
+import { state, saveSetting, wipeProfile } from './store.js';
 import * as Account from './account.js';
 import * as Sync from './sync.js';
 
@@ -136,6 +137,44 @@ function askEmail() {
     );
     setTimeout(() => input.focus(), 30);
   });
+}
+
+/* ---------------------------------------------------------------- at the start, on a device in use */
+
+/**
+ * Once at start (app.js), on a device that is not signed in: the sheet "Sign
+ * in or create your account", after the splash, so the sign-in is the first
+ * thing the app asks and not a row to find under Settings. It comes once per
+ * device: closing it, with "Not now" or the ✕, is remembered on the device
+ * (settings.signinAsked, store.js DEVICE_ONLY), and Settings → Your account
+ * keeps the way in. A device the account signed out (sync.js kicked) is asked
+ * again at its next start. A fresh device asks the same in its first-time
+ * setup (welcome.js), so app.js leaves this out while that walk is due; and
+ * an address that is more than a tab (a verse, an open preparation, a card
+ * at the altar, a sync link) is not interrupted.
+ */
+export function offerAtStart() {
+  if (!Account.enabled() || Account.isSignedIn() || Account.pendingAtStart() || state.settings.signinAsked) return;
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts.length > 1 || parts[0] === 'join') return;
+  const splash = document.getElementById('splash');
+  setTimeout(() => {
+    if (Account.isSignedIn() || document.querySelector('.overlay')) return;   // signed in meanwhile, or another sheet stands already
+    offerSheet();
+  }, splash ? Math.max(0, 1300 - performance.now()) + 700 : 150);
+}
+
+/** The sheet: the two ways in, and "Not now". */
+function offerSheet() {
+  const s = sheet(t('Sign in or create your account'), { onclose: () => saveSetting('signinAsked', new Date().toISOString()) });
+  s.root.classList.add('signin-offer');
+  s.body.append(el('div', {}, [
+    el('p', { class: 'small', text: t('With your Google account, or with a link sent to your email. The first sign-in creates your account. From then on your notes, preparations, settings and keys follow you to every device where you sign in, and a lost device loses nothing.') }),
+    signInBox(() => s.close()),
+    Sync.mode() === 'code' ? el('p', { class: 'small', text: t('This device syncs with a code now. When you sign in, the code sync stops here and everything on this device goes into your account.') }) : null,
+    el('p', { class: 'muted small', text: t('Not now? The app works as before, and Settings → Your account has the sign-in whenever you want it.') }),
+    el('div', { class: 'row end' }, [el('button', { class: 'btn ghost', type: 'button', text: t('Not now'), onclick: () => s.close() })]),
+  ]));
 }
 
 /* ---------------------------------------------------------------- Settings → Your account */

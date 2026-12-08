@@ -117,7 +117,7 @@ export const DEFAULT_SETTINGS = {
 export const SECRET = new Set(['apiKey', 'yvKey', 'aiKey', 'guestAiKey', 'helperOpen', 'voiceKey', 'fillSeen']);
 
 /** Settings that belong to this screen rather than to the person: a phone and a PC may well differ. Sync leaves them alone. */
-export const DEVICE_ONLY = new Set(['theme', 'fontSize', 'helperOpen', 'guestAiKey', 'welcomed', 'fillSeen']);   // helperOpen and guestAiKey: a device is unlocked by hand, and a visitor's key stays with the visitor (lock.js)
+export const DEVICE_ONLY = new Set(['theme', 'fontSize', 'helperOpen', 'guestAiKey', 'welcomed', 'signinAsked', 'fillSeen']);   // helperOpen and guestAiKey: a device is unlocked by hand, and a visitor's key stays with the visitor (lock.js)
 
 /** Settings that may change often and matter little: sent on with the next sync rather than at once. */
 const LAZY = new Set(['lastRef']);
