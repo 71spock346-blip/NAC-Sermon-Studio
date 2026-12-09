@@ -8,18 +8,19 @@
  * only to a device that holds a valid, fresh token for that account.
  *
  * `enabled` is false until the project exists and its config is filled in
- * here; while it is false the app shows no Sign in anywhere and works as it
- * did, with the sync code. account.js (the device) and api/sync.js (the
+ * here (the project "NAC Study Bible", made by the minister on 2026-12-09);
+ * while it is false the app shows no Sign in anywhere and works as it did,
+ * with the sync code. account.js (the device) and api/sync.js (the
  * server) both read this file, so the two always name the same project.
  *
  * `sdk` is where the Firebase browser SDK is fetched from (its official CDN,
  * pinned to one version); sw.js keeps a copy on the device once fetched.
  */
 export const ACCOUNT = {
-  enabled: false,
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  appId: '',
+  enabled: true,
+  apiKey: 'AIzaSyBGm3d1P9WcCn6GPnqsfIyBrpFYT9gE6WU',
+  authDomain: 'nac-study-bible.firebaseapp.com',
+  projectId: 'nac-study-bible',
+  appId: '1:205640811479:web:a93053ce1d93d45aa44192',
   sdk: 'https://www.gstatic.com/firebasejs/13.4.0/',
 };
