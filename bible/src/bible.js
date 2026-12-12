@@ -211,15 +211,16 @@ async function apiChapter(bibleId, book, chapter) {
  * The verses of an API.Bible translation that carry the words typed
  * (search.js): {verses: [{id, text}], total, fums}. API.Bible does the
  * searching: a verse must have every word, in any order, and it forgives a
- * spelling slip by itself (fuzziness AUTO). The best matches come first.
+ * spelling slip by itself (fuzziness AUTO). The best matches come first,
+ * or with `sort` 'canonical' the verses in the order of the Bible.
  * `range` narrows the search to a stretch of the Bible, as a passage id such
- * as "MAT.1.1-REV.22.21".
+ * as "MAT.1.1-REV.22.21", or to one book by its id ("JHN").
  */
-export async function apiSearch(bibleId, words, { range = '', limit = 50, offset = 0 } = {}) {
+export async function apiSearch(bibleId, words, { range = '', limit = 50, offset = 0, sort = 'relevance' } = {}) {
   const q = `query=${encodeURIComponent(words)}&limit=${limit}&offset=${offset}` + (range ? `&range=${encodeURIComponent(range)}` : '');
   let res;
   try {
-    res = await apiGet(`/bibles/${bibleId}/search?${q}&sort=relevance&fuzziness=AUTO`);
+    res = await apiGet(`/bibles/${bibleId}/search?${q}&sort=${sort}&fuzziness=AUTO`);
   } catch (e) {
     // the key reads this translation, so a refusal here is about searching it
     if (e.status === 401 || e.status === 403) throw new Error(t('API.Bible does not allow a search in this translation.'));
