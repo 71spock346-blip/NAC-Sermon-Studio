@@ -19,13 +19,20 @@
  *    answer: the KJV is then searched instead.
  * The page always says which text was searched, and why when it is not the
  * one the reader is set to.
+ *
+ * The verses come in the order of the Bible, Genesis to Revelation, and a
+ * box under the heading narrows the search to one book or one part of the
+ * Bible (Jerome, 2026-12-12: "narrow it down to a specific book if I can
+ * remember it, or else list them in chronological order"). The book is
+ * typed or chosen from the list, which says how many verses each book has;
+ * it stays chosen when other words are searched from the page.
  */
 import { el, clear } from './ui.js';
 import { t, tn, lang as appLang } from './i18n.js';
-import { BOOKS, BY_ID, GROUPS, GROUPS_AF, bookName, formatRef, parseRef } from './books.js';
+import { BOOKS, BY_ID, GROUPS, GROUPS_AF, bookName, formatRef, parseRef, whereOf } from './books.js';
 import { state, allTexts } from './store.js';
 import * as Bible from './bible.js';
-import { makeCorpus, find, parseQuery, testFor, marks, fold } from './search-lib.js';
+import { makeCorpus, find, within, parseQuery, testFor, marks, fold } from './search-lib.js';
 
 const STEP = 50;       // verses shown at a time
 const PARTS = { ot: 'GEN.1.1-MAL.4.6', nt: 'MAT.1.1-REV.22.21' };   // the two Testaments as API.Bible names a stretch of the Bible
@@ -48,9 +55,34 @@ export function wayBack(book, chapter) {
   return from ? { href: hrefOf(from.q, from.where), q: from.named } : null;
 }
 
-/** The address of a search: #read/search/<words>, with the part of the Bible or the book after it when it is narrowed. */
+/** The address of a search: #read/search/<words>, with the part of the Bible ('ot', 'ap', 'nt') or the book ('JHN') after it when it is narrowed. */
 export function hrefOf(q, where) {
   return `#read/search/${encodeURIComponent(q)}${where && where !== 'all' ? '/' + where : ''}`;
+}
+
+/** Where a search is narrowed to, made sure of: 'all', a part of the Bible, or a book's id. */
+function whereOk(where) {
+  return where === 'ot' || where === 'ap' || where === 'nt' || BY_ID[where] ? where : 'all';
+}
+
+/** Which verses belong where a search is narrowed to; null for the whole Bible. */
+function keeper(where) {
+  if (where === 'all') return null;
+  if (BY_ID[where]) return r => r.book === where;
+  return r => BY_ID[r.book] && BY_ID[r.book].group === where;
+}
+
+/** The name of where a search is narrowed to: "John", "the New Testament" is "New Testament". */
+function placeName(where, lang) {
+  if (BY_ID[where]) return bookName(where, lang);
+  return (lang === 'af' ? GROUPS_AF : GROUPS)[where] || '';
+}
+
+/** Finds the words in a corpus: in the whole of it, and where the search is narrowed to; every list in the order of the Bible. */
+function findIn(corpus, q, where) {
+  const whole = find(corpus, q, { bible: true });
+  const keep = keeper(where);
+  return { out: keep ? find(within(corpus, where, keep), q, { bible: true }) : whole, whole, where };
 }
 
 /* ---------------------------------------------------------------- reading the text */
@@ -107,14 +139,15 @@ function apiRow(v) {
 /** Lets API.Bible search one of its translations. Throws when it does not answer. */
 async function viaApi(src, q, where) {
   const words = q.replace(/["“”„«»*?]/g, ' ').replace(/\s+/g, ' ').trim();   // the words as typed; quotes and wildcards mean other things to API.Bible
-  let range = PARTS[where] || '';
+  let range = PARTS[where] || (BY_ID[where] ? where : '');   // a book is named by its id, as API.Bible names it ("JHN")
+  const sort = 'canonical';   // the verses in the order of the Bible
   let first;
   try {
-    first = await Bible.apiSearch(src.apiId, words, { range, limit: STEP });
+    first = await Bible.apiSearch(src.apiId, words, { range, limit: STEP, sort });
   } catch (e) {
     if (!range) throw e;
     range = ''; where = 'all';   // the narrowing was refused: the whole Bible rather than nothing
-    first = await Bible.apiSearch(src.apiId, words, { limit: STEP });
+    first = await Bible.apiSearch(src.apiId, words, { limit: STEP, sort });
   }
   let asked = first.verses.length;
   const hits = first.verses.map(apiRow).filter(Boolean);
@@ -124,7 +157,7 @@ async function viaApi(src, q, where) {
     out: { kind: hits.length ? 'all' : 'none', hits, close: 0, fixed: [], dropped: [], test: testFor(q, langOf(src)) },
     total: Math.max(first.total, hits.length),
     more: async () => {
-      const next = await Bible.apiSearch(src.apiId, words, { range, limit: STEP, offset: asked });
+      const next = await Bible.apiSearch(src.apiId, words, { range, limit: STEP, offset: asked, sort });
       asked += next.verses.length;
       return { rows: next.verses.map(apiRow).filter(Boolean), end: !next.verses.length };
     },
@@ -145,7 +178,8 @@ function langOf(src) {
 async function run(srcId, q, where, onProgress) {
   let src = Bible.source(srcId) || Bible.source('kjv');
   let instead = '';
-  if (!parseQuery(q).length) return { src, said: '', out: { kind: 'none', hits: [], close: 0, fixed: [], dropped: [], test: null }, nothing: true };
+  where = whereOk(where);
+  if (!parseQuery(q).length) return { src, said: '', out: { kind: 'none', hits: [], close: 0, fixed: [], dropped: [], test: null }, nothing: true, where };
   if (src.provider === 'api') {
     try {
       return await viaApi(src, q, where);
@@ -162,7 +196,7 @@ async function run(srcId, q, where, onProgress) {
     const said = chapters
       ? tn(chapters, 'Searched in the {n} chapter of the {short} that you pasted in.', 'Searched in the {n} chapters of the {short} that you pasted in.', { short: src.short })
       : t('No chapter of the {short} has been pasted in yet, so there is nothing to search.', { short: src.short });
-    return { src, said, out: find(makeCorpus(rows, langOf(src)), q), pasted: true, chapters };
+    return { src, said, ...findIn(makeCorpus(rows, langOf(src)), q, where), pasted: true, chapters };
   }
   const read = await builtin(src, onProgress);
   if (!read.corpus.rows.length) {
@@ -171,7 +205,7 @@ async function run(srcId, q, where, onProgress) {
     e.plain = true;
     throw e;
   }
-  return { src, instead, said: t('Searched in the {short} ({name}).', { short: src.short, name: src.name }), out: find(read.corpus, q), missed: read.missed };
+  return { src, instead, said: t('Searched in the {short} ({name}).', { short: src.short, name: src.name }), ...findIn(read.corpus, q, where), missed: read.missed };
 }
 
 /* ---------------------------------------------------------------- the page */
@@ -202,22 +236,70 @@ function quoted(words) {
   return words.map(w => `“${w}”`).join(', ');
 }
 
+/** How many verses each book and each part of the Bible has, when every verse of the whole Bible with the words is known (not API.Bible). */
+function counts(res) {
+  const per = {};
+  if (res.api || !res.whole || res.whole.kind !== 'all') return per;
+  for (const h of res.whole.hits) {
+    per[h.book] = (per[h.book] || 0) + 1;
+    const g = BY_ID[h.book] && BY_ID[h.book].group;
+    if (g) per[g] = (per[g] || 0) + 1;
+  }
+  return per;
+}
+
+/**
+ * The box that narrows a search to one book: a name is typed (the phone's
+ * keyboard offers the books as the letters come) or chosen from the list,
+ * which has the parts of the Bible and the books, each with the verses it
+ * holds. Emptied, or with All books, the whole Bible is searched again.
+ */
+function bookBox({ where, place, lang, per }, go) {
+  const names = lang === 'af' ? GROUPS_AF : GROUPS;
+  const count = n => (n ? tn(n, '{n} verse', '{n} verses') : '');
+  const options = el('datalist', { id: 'found-books' });
+  for (const g of ['ot', 'ap', 'nt']) {
+    if (g !== 'ap' || per.ap) options.append(el('option', { value: names[g], label: count(per[g]) || null }));
+  }
+  for (const b of BOOKS) {
+    if (b.group !== 'ap' || per[b.id]) options.append(el('option', { value: bookName(b.id, lang), label: count(per[b.id]) || null }));
+  }
+  const input = el('input', { id: 'found-book-name', type: 'search', list: 'found-books', value: place, placeholder: t('All books'),
+    'aria-label': t('Search in one book: type its name or choose it'), title: t('Search in one book: type its name or choose it'),
+    enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const said = el('p', { class: 'error small found-where-error', role: 'status', hidden: true });
+  const pick = () => {
+    const w = whereOf(input.value);
+    if (w === null) {
+      said.textContent = t('No book of the Bible is called “{name}”.', { name: input.value.trim() });
+      said.hidden = false;
+      return;
+    }
+    said.hidden = true;
+    if (w !== where) go(w);
+  };
+  // a name chosen from the list counts at once (so does the ✕ some browsers put in the box); a typed name when Enter is pressed or the box is left
+  input.addEventListener('input', e => { if (!e.inputType || e.inputType === 'insertReplacementText') pick(); });
+  input.addEventListener('change', pick);
+  const form = el('form', { class: 'row found-where', role: 'search', onsubmit: e => { e.preventDefault(); input.blur(); pick(); } }, [
+    el('label', { class: 'muted small', for: 'found-book-name', text: t('Book') }),
+    input, options,
+    where !== 'all' ? el('button', { class: 'btn small ghost', type: 'button', text: t('All books'), onclick: () => go('all') }) : null,
+  ]);
+  return el('div', { class: 'found-pick' }, [form, said]);
+}
+
 function show(box, res, { q, where, back }) {
   clear(box);
   const lang = state.settings.bookLang;
   const { out, src } = res;
   const asked = q.trim().replace(/\s+/g, ' ');
 
-  // ---- narrowed to a part of the Bible or to one book (the built-in and pasted texts: every verse is here, so they are sorted on the spot)
-  const inPlace = (h, w) => w === 'all' || h.book === w || (BY_ID[h.book] && BY_ID[h.book].group === w);
-  let hits = out.hits;
-  if (res.api) where = res.where;
-  else if (out.kind !== 'all' || !hits.some(h => inPlace(h, where))) where = 'all';
-  if (!res.api && where !== 'all') hits = hits.filter(h => inPlace(h, where));
+  // ---- where the search was narrowed to (run: the built-in and pasted texts are searched there; API.Bible searches there itself)
+  where = res.where || 'all';
+  const place = where === 'all' ? '' : placeName(where, lang);
+  const hits = out.hits.slice();   // API.Bible's next verses are added to it
   const total = res.api ? res.total : hits.length;
-  const firstClose = new Set(out.close ? out.hits.slice(0, out.close) : []);
-  const close = hits.filter(h => firstClose.has(h)).length;
-  const grouped = close > 0 && close < hits.length;
 
   // ---- the heading, the way back, and what was searched
   // the heading names the words the verses have: a word put right as the word that was searched, without a word that was left out
@@ -227,7 +309,11 @@ function show(box, res, { q, where, back }) {
     return term.exact ? `"${term.typed}"` : f ? f.used[0] : term.typed;
   }).join(' ') || asked;
   const named = res.api ? res.words : out.kind === 'all' ? searched : asked;   // the words as the heading names them, and the reader's link back to this list
-  const heading = out.kind === 'all' ? tn(total, '{n} verse with “{q}”', '{n} verses with “{q}”', { q: named })
+  const heading = place
+    ? (out.kind === 'all' ? tn(total, '{n} verse in {place} with “{q}”', '{n} verses in {place} with “{q}”', { q: named, place })
+      : out.kind === 'closest' ? t('No verse in {place} has all the words of “{q}”', { q: named, place })
+      : t('No verse found in {place} for “{q}”', { q: named, place }))
+    : out.kind === 'all' ? tn(total, '{n} verse with “{q}”', '{n} verses with “{q}”', { q: named })
     : out.kind === 'closest' ? t('No verse has all the words of “{q}”', { q: named })
     : t('No verse found for “{q}”', { q: named });
   box.append(el('div', { class: 'docbar found-head' }, [
@@ -249,7 +335,11 @@ function show(box, res, { q, where, back }) {
     note(tn(res.missed, '{n} book could not be read without a connection, so it was not searched.', '{n} books could not be read without a connection, so they were not searched.') + ' ' +
       t('Settings → Offline saves the whole Bible on this device.'), 'found-note');
   }
-  if (out.kind === 'closest') note(t('These verses have most of the words. The closest come first.'), 'found-note');
+  if (out.kind === 'closest') note(t('These verses have most of the words.'), 'found-note');
+  const elsewhere = place && out.kind !== 'all' && res.whole && res.whole.kind === 'all' ? res.whole.hits.length : 0;
+  if (elsewhere) {
+    note(tn(elsewhere, 'The whole Bible has {n} verse with these words. Choose All books to see it.', 'The whole Bible has {n} verses with these words. Choose All books to see them.'), 'found-note');
+  }
   const empty = res.pasted && !res.chapters;   // a version with no chapter pasted in yet: the line above says so, and no other words would help
   if ((out.kind !== 'all' || changed) && !res.nothing && !empty && langOf(src) !== appLang()) {
     // words that this Bible does not have, and the app speaks one language and this Bible another: the words must be the Bible's
@@ -272,26 +362,9 @@ function show(box, res, { q, where, back }) {
     ])));
   }
 
-  // ---- where to search: the parts of the Bible and the books that have the words, with the number of verses in each
+  // ---- which book: typed or chosen from the list, which says how many verses each book has; empty is every book
   const go = w => location.replace(hrefOf(q, w));
-  if (out.kind === 'all' && !res.api && new Set(out.hits.map(h => h.book)).size > 1) {
-    const per = {};
-    for (const h of out.hits) { per[h.book] = (per[h.book] || 0) + 1; const g = BY_ID[h.book].group; per[g] = (per[g] || 0) + 1; }
-    const sel = el('select', { 'aria-label': t('Where to search') });
-    const opt = (value, label) => el('option', { value, text: label, selected: value === where });
-    sel.append(opt('all', `${res.pasted ? t('All the pasted chapters') : t('Whole Bible')} (${out.hits.length})`));
-    for (const g of ['ot', 'ap', 'nt']) if (per[g]) sel.append(opt(g, `${(lang === 'af' ? GROUPS_AF : GROUPS)[g]} (${per[g]})`));
-    const books = el('optgroup', { label: t('One book') });
-    for (const b of BOOKS) if (per[b.id]) books.append(opt(b.id, `${bookName(b.id, lang)} (${per[b.id]})`));
-    sel.append(books);
-    sel.addEventListener('change', () => go(sel.value));
-    box.append(el('div', { class: 'row found-where' }, sel));
-  } else if (res.api && (total > 0 || where !== 'all')) {
-    const sel = el('select', { 'aria-label': t('Where to search') });
-    for (const w of ['all', 'ot', 'nt']) sel.append(el('option', { value: w, text: w === 'all' ? t('Whole Bible') : (lang === 'af' ? GROUPS_AF : GROUPS)[w], selected: w === where }));
-    sel.addEventListener('change', () => go(sel.value));
-    box.append(el('div', { class: 'row found-where' }, sel));
-  }
+  if (!res.nothing && !empty) box.append(bookBox({ where, place, lang, per: counts(res) }, go));
 
   // ---- the verses, fifty at a time
   const body = el('div', { class: 'found-body size-' + (state.settings.fontSize || 'm') });
@@ -299,7 +372,6 @@ function show(box, res, { q, where, back }) {
   box.append(body, moreBtn);
   const key = `${src.id}|${asked}|${where}`;
   const textLang = langOf(src);
-  hits = hits.slice();   // API.Bible's next verses are added to it
   let at = 0, list = null, ended = false;
   const remember = h => { place = { key, shown: at, y: window.scrollY }; from = { q: asked, where, named, book: h.book, chapter: h.chapter }; };
   const row = h => {
@@ -319,10 +391,6 @@ function show(box, res, { q, where, back }) {
   const left = () => (res.api && !ended ? Math.max(total, hits.length) : hits.length) - at;
   const add = n => {
     for (const to = Math.min(hits.length, at + n); at < to; at++) {
-      if (grouped && (at === 0 || at === close)) {
-        body.append(el('h3', { class: 'sub', text: at === 0 ? t('The words close together') : t('More verses with these words') }));
-        list = null;
-      }
       if (!list) { list = el('div', { class: 'list found-list' }); body.append(list); }
       list.append(row(hits[at]));
     }

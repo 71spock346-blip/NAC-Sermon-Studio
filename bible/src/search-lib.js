@@ -25,7 +25,14 @@
  *  - words between quotes must stand side by side, exactly as typed.
  *
  * The verses with the words close together, in the order typed, come first,
- * then the others, each group in the order of the Bible.
+ * then the others, each group in the order of the Bible. With {bible: true}
+ * (the reader's search, Jerome 2026-12-12: "list them in chronological
+ * order") every verse found comes in the order of the Bible, Genesis to
+ * Revelation, and the closest of a partial match are kept but shown in that
+ * order too.
+ *
+ * within() narrows a corpus to one book or one part of the Bible, so a
+ * search there finds and puts right its words in that book alone.
  *
  * The endings are those of the language of the text: English for the two
  * Bibles that travel with the app, Afrikaans for an Afrikaans text the
@@ -275,7 +282,7 @@ const COMMON = 10;    // ... and the other word is taken along when it stands th
  * were typed with them: they only decide the order. So "the Lord is my
  * shepherd" finds the World English Bible's "Yahweh is my shepherd".
  */
-export function find(corpus, q) {
+export function find(corpus, q, { bible = false } = {}) {
   const out = { kind: 'none', hits: [], close: 0, fixed: [], dropped: [], test: null };
   const lang = corpus.lang, n = corpus.texts.length;
   const live = [];
@@ -316,7 +323,7 @@ export function find(corpus, q) {
   }
   if (found.length) {
     out.kind = 'all';
-    if (live.length > 1) {
+    if (live.length > 1 && !bible) {
       // first the verses with the words close together: in the order typed, with at most three other words between one and the next
       // ("light of the world"); then those that have the small words too; then the rest. Each group in the order of the Bible.
       const gap = '(?: [a-z0-9]+){0,' + GAP + '} ';
@@ -347,9 +354,26 @@ export function find(corpus, q) {
   const best = [];
   for (let i = 0; i < n; i++) if (count[i] >= need && score[i] >= floor) best.push(i);
   best.sort((a, b) => score[b] - score[a] || a - b);
-  out.hits = best.slice(0, CLOSEST).map(i => corpus.rows[i]);
+  const kept = best.slice(0, CLOSEST);
+  if (bible) kept.sort((a, b) => a - b);   // the closest are chosen, then shown in the order of the Bible
+  out.hits = kept.map(i => corpus.rows[i]);
   out.kind = out.hits.length ? 'closest' : 'none';
   return out;
+}
+
+/**
+ * The part of a corpus whose verses `keep` accepts (one book, or one part of
+ * the Bible), still in the order of the Bible, made once for each `key` and
+ * kept with the corpus.
+ */
+export function within(corpus, key, keep) {
+  if (!corpus.parts) corpus.parts = new Map();
+  if (corpus.parts.has(key)) return corpus.parts.get(key);
+  const rows = [], texts = [];
+  corpus.rows.forEach((r, i) => { if (keep(r)) { rows.push(r); texts.push(corpus.texts[i]); } });
+  const part = { rows, texts, lang: corpus.lang, vocab: null };
+  corpus.parts.set(key, part);
+  return part;
 }
 
 /**

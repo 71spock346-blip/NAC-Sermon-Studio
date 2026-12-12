@@ -146,6 +146,21 @@ export function nearBook(text) {
 }
 
 /**
+ * Where a name typed in the search's book box narrows the search to
+ * (search.js): 'all' for nothing typed, 'ot', 'ap' or 'nt' for a part of the
+ * Bible by its name in either language, or a book's id, by its name or
+ * abbreviation in either language, a letter or two off forgiven ("Jhon").
+ * Null when no book is called that.
+ */
+export function whereOf(text) {
+  const key = fold(String(text || ''));
+  if (!key) return 'all';
+  for (const g of ['ot', 'ap', 'nt']) if (fold(GROUPS[g]) === key || fold(GROUPS_AF[g]) === key) return g;
+  const b = findBook(text) || nearBook(text);
+  return b ? b.id : null;
+}
+
+/**
  * Parse a reference such as "Psalm 130:7", "Ps 130:1-2", "Lukas 8:16",
  * "1 Kor 13", "Psalm 57v10", "John 3:16-18", "Openb 21", and the ways
  * people type one: "Joh 3.16", "John 3 16", "Joh 3 vers 16".

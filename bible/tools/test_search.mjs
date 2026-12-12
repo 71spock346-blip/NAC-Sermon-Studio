@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BOOKS, parseRef } from '../src/books.js';
-import { fold, plain, distance, wordPattern, parseQuery, makeCorpus, near, find, testFor, marks } from '../src/search-lib.js';
+import { BOOKS, BY_ID, parseRef, whereOf } from '../src/books.js';
+import { fold, plain, distance, wordPattern, parseQuery, makeCorpus, near, find, within, testFor, marks } from '../src/search-lib.js';
 
 const DATA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
 
@@ -106,6 +106,45 @@ for (let i = 1; i < out.hits.length; i++) {
   const order = x => BOOKS.findIndex(k => k.id === x.book) * 1e6 + x.chapter * 1e3 + x.verse;
   assert.ok(order(a) < order(b), 'one word: the verses come in the order of the Bible');
 }
+
+/* ---- the reader's search: the order of the Bible, and one book (Jerome, 2026-12-12) */
+const position = x => BOOKS.findIndex(k => k.id === x.book) * 1e6 + x.chapter * 1e3 + x.verse;
+const inOrder = hits => hits.every((h, i) => i === 0 || position(hits[i - 1]) < position(h));
+out = find(kjv, 'light world', { bible: true });
+assert.equal(out.kind, 'all');
+assert.equal(out.close, 0, 'in the order of the Bible there is no group of the words close together');
+assert.ok(inOrder(out.hits), 'every verse in the order of the Bible, Genesis to Revelation');
+assert.deepEqual(new Set(out.hits.map(at)), new Set(find(kjv, 'light world').hits.map(at)), 'the same verses as the other order');
+out = find(kjv, 'trust in the lord with your whole heart', { bible: true });
+assert.equal(out.kind, 'closest');
+assert.ok(inOrder(out.hits), 'the closest verses of a partial match are shown in the order of the Bible too');
+assert.deepEqual(new Set(out.hits.map(at)), new Set(find(kjv, 'trust in the lord with your whole heart').hits.map(at)), 'and they are the same closest verses');
+
+const john = within(kjv, 'JHN', r => r.book === 'JHN');
+assert.equal(within(kjv, 'JHN', r => r.book === 'JHN'), john, 'a part is made once');
+out = find(john, 'light world', { bible: true });
+assert.ok(out.hits.length && out.hits.every(h => h.book === 'JHN') && inOrder(out.hits), 'narrowed to John: only John, in order');
+assert.ok(has(out, 'JHN 8:12') && has(out, 'JHN 9:5'));
+assert.equal(out.hits.length, find(kjv, 'light world').hits.filter(h => h.book === 'JHN').length, 'the same verses of John as the whole Bible has');
+const nt = within(kjv, 'nt', r => BY_ID[r.book].group === 'nt');
+out = find(nt, 'my shepherd', { bible: true });
+assert.ok(out.hits.every(h => BY_ID[h.book].group === 'nt'), 'narrowed to the New Testament');
+out = find(within(kjv, 'PSA', r => r.book === 'PSA'), 'sheperd', { bible: true });
+assert.ok(has(out, 'PSA 23:1'), 'a spelling slip is put right within the book too');
+out = find(within(kjv, 'OBA', r => r.book === 'OBA'), 'shepherd', { bible: true });
+assert.notEqual(out.kind, 'all', 'Obadiah has no shepherd');
+
+assert.equal(whereOf(''), 'all', 'an empty book box is the whole Bible');
+assert.equal(whereOf('  '), 'all');
+assert.equal(whereOf('John'), 'JHN');
+assert.equal(whereOf('1 John'), '1JN');
+assert.equal(whereOf('Ps'), 'PSA');
+assert.equal(whereOf('Jhon'), 'JHN', 'a slip in the book\'s name is forgiven');
+assert.equal(whereOf('Openbaring'), 'REV', 'Afrikaans names too');
+assert.equal(whereOf('New Testament'), 'nt');
+assert.equal(whereOf('ou testament'), 'ot');
+assert.equal(whereOf('Apocrypha'), 'ap');
+assert.equal(whereOf('Xyzzy'), null, 'no book is called that');
 
 out = find(kjv, 'xyzzyq');
 assert.equal(out.kind, 'none');
