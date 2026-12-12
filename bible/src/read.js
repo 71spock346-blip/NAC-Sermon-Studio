@@ -20,6 +20,7 @@ import { langOf } from './ai.js';
 import { line as hymnLine } from './hymns.js';   // the hymns of the service under the service line, as the cue card has them
 import { findRefs, quoteOf, langCode, sourceOrder, gather } from './verses.js';   // the verses the sermon names: a tap on the reference shows its words
 import { sources, versesFrom } from './bible.js';
+import * as AltarSize from './altarsize.js';   // the cue cards have a text size of their own, apart from the reader's
 import * as SA from './biblesa.js';   // "Read in Afrikaans on BibleSA ↗" beside the text word and in each verse's box
 
 /**
@@ -252,9 +253,15 @@ export function fetchMissing(s, redraw) {
 
 /* ------------------------------------------------------------- the sheet */
 
-/** The article a reading is drawn in: the reader's text size (Settings, or Aa), in the language of the preparation; `cls` marks the cue cards (cue-view). */
-export function article(s, cls = '') {
-  return el('article', { class: ['read-view', cls, 'size-' + (state.settings.fontSize || 'm')].filter(Boolean).join(' '), lang: langOf(s) });
+/**
+ * The article a reading is drawn in, in the language of the preparation:
+ * the reader's text size (Settings, or Aa), or for the cue cards (`cls`
+ * cue-view) and in Altar mode (`altar`) the text size at the altar
+ * (altarsize.js), which is apart from the reader's.
+ */
+export function article(s, cls = '', { altar = false } = {}) {
+  const art = el('article', { class: ['read-view', cls, 'size-' + (state.settings.fontSize || 'm')].filter(Boolean).join(' '), lang: langOf(s) });
+  return altar || cls === 'cue-view' ? AltarSize.apply(art) : art;
 }
 
 /**
@@ -267,6 +274,13 @@ function open(name, s, cls = '') {
   const sh = sheet(name, { wide: true, onclose: letSleep });
   sh.root.classList.add('read-sheet');
   const art = article(s, cls);
+  if (art.classList.contains('alt-size')) {
+    // the cue cards: A− and A+ in the sheet's head, always in sight, for the text size at the altar (altarsize.js)
+    sh.head.insertBefore(AltarSize.stepper(v => AltarSize.refresh(sh.body, v)), sh.head.lastChild);
+    sh.body.append(art);
+    keepAwake();
+    return art;
+  }
   const sizes = el('div', { class: 'read-size', hidden: true }, seg(SIZES, state.settings.fontSize || 'm', async v => {
     await saveSetting('fontSize', v);
     art.className = art.className.replace(/size-\w+/, 'size-' + v);

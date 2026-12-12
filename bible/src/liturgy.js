@@ -36,8 +36,9 @@
  * size, and the sheet says so before a page is printed. Ctrl+P on a card
  * prints that same PDF (the keys below).
  */
-import { el, clear, toast, confirmBox, busy, seg, sheet, fmtDate, lineBox, SIZES } from './ui.js';
-import { state, saveLiturgy, deleteLiturgy, saveSetting } from './store.js';
+import { el, clear, toast, confirmBox, busy, seg, fmtDate, lineBox } from './ui.js';
+import { state, saveLiturgy, deleteLiturgy } from './store.js';
+import * as AltarSize from './altarsize.js';   // the words at the altar have a text size of their own, apart from the reader's
 import { t, lang } from './i18n.js';
 import * as Sync from './sync.js';
 import { editedRows } from './booklet.js';
@@ -214,9 +215,9 @@ export function cardFor(occasion) {
   return { key, card: null, l: null, bk: null };
 }
 
-/** A card's rows drawn for the screen, in the reader's text size: the card's own page here, and a pane of Altar mode. */
+/** A card's rows drawn for the screen, in the text size at the altar (altarsize.js), apart from the reader's: the card's own page here, and a pane of Altar mode. */
 export function cardBody(card, l) {
-  return el('div', { class: 'lit-card size-' + (state.settings.fontSize || 'm'), lang: l }, card.rows.map(row));
+  return AltarSize.apply(el('div', { class: 'lit-card', lang: l }, card.rows.map(row)));   // in the text size at the altar (altarsize.js)
 }
 
 function cardPage(container, key) {
@@ -245,7 +246,7 @@ function cardPage(container, key) {
         el('h2', { text: card.title, lang: l }),
         both ? seg([['en', 'EN'], ['af', 'AF']], l, v => { picked = { under: lang(), l: v }; render(container, ['liturgy', key]); }, { label: t('Language') }) : null,
         el('span', { class: 'btns' }, [
-          el('button', { class: 'btn small ghost', type: 'button', text: 'Aa', 'aria-label': t('Text size'), onclick: () => sizeSheet(body) }),
+          AltarSize.stepper(v => AltarSize.refresh(container, v)),   // A− and A+: the text size at the altar, always in sight
           el('button', { class: 'btn small ghost lit-edit-btn', type: 'button', 'aria-label': t('Edit the words of this card'), onclick: () => { clear(container); editPage(container, key, l, bk, card); } }, [pencil(), t('Edit')]),
           printButton(() => printSheet([[t('This card'), pdf]], { paper: true, note: cardNote(bk, [card], { credit: creditText() }) })),
         ]),
@@ -260,15 +261,6 @@ function cardPage(container, key) {
     ]),
   );
   keepAwake();
-}
-
-/** The reader's text sizes, so the words at the altar can be as large as the Scripture is. */
-function sizeSheet(body) {
-  const s = sheet(t('Text size'));
-  s.body.append(seg(SIZES, state.settings.fontSize || 'm', async v => {
-    await saveSetting('fontSize', v);
-    body.className = body.className.replace(/size-\w+/, 'size-' + v);
-  }, { block: true, label: t('Text size') }));
 }
 
 /* ---------------------------------------------------------------- changing a card's words by hand */
@@ -287,7 +279,7 @@ function sizeSheet(body) {
 function editPage(container, key, l, bk, card) {
   openCard = null;   // the boxes are not the card: Ctrl+P is the browser's here
   const entries = [];   // one per row on the screen: {label: box, sub: box or null, boxes: [{block, ta}], node}
-  const form = el('div', { class: 'lit-card lit-edit size-' + (state.settings.fontSize || 'm'), lang: l });
+  const form = AltarSize.apply(el('div', { class: 'lit-card lit-edit', lang: l }));   // the boxes in the card's own text size
 
   function boxFor(block) {
     const d = block ? Math.min(3, Math.max(0, block.d || 0)) : 0;

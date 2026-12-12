@@ -16,14 +16,15 @@
  * own. ✕ goes back to Sunday, as the phone's back button does. A sync that
  * arrives meanwhile does not redraw this screen (app.js onSynced).
  */
-import { $$, el, clear, toast, seg, SIZES, fmtDate } from './ui.js';
+import { $$, el, clear, toast, seg, fmtDate } from './ui.js';
 import { t } from './i18n.js';
-import { state, saveSetting } from './store.js';
+import { state } from './store.js';
 import { formatRef } from './books.js';
 import { sermonParts } from './pdf.js';
 import * as Read from './read.js';
 import * as Guides from './guides.js';
 import { cardFor, cardBody, creditText } from './liturgy.js';
+import * as AltarSize from './altarsize.js';   // the text size at the altar: A− and A+ in the bar, apart from the reader's size
 
 let live = null;   // the open view: {show, at, count}, for the arrow keys
 
@@ -40,7 +41,7 @@ export function render(container, route) {
   const panes = [];   // {key, name (an English key for t), node}
 
   // 1 the cue cards, with the text word at their head, as Read under "Print or save" shows them
-  const cueArt = Read.article(s, 'cue-view');
+  const cueArt = Read.article(s, 'cue-view');   // in the text size at the altar (altarsize.js)
   const parts = Read.cueList(s, service);
   if (parts.length || s.text || s.theme || s.core) Read.fillCues(cueArt, s, parts, { service });
   else cueArt.append(empty(t('Nothing on the cards yet: write the main points under Prepare, or type the cues under Print or save.'), `#prepare/${s.id}`, t('Open the preparation')));
@@ -52,7 +53,7 @@ export function render(container, route) {
   if (found.card) {
     cardBox.append(
       el('h1', { class: 'altar-card-title', text: found.card.title, lang: found.l }),
-      cardBody(found.card, found.l),
+      cardBody(found.card, found.l),   // in the text size at the altar, as on its own page
       el('p', { class: 'muted small lit-credit', text: creditText() }),
     );
   } else cardBox.append(empty(t('Load the altar booklet under Handbooks first'), '#liturgy', t('Liturgy')));
@@ -61,7 +62,7 @@ export function render(container, route) {
   // 3 the sermon itself, for a minister who reads it out, when it is written
   const sp = sermonParts(s);
   if (!sp.empty) {
-    const art = Read.article(s);
+    const art = Read.article(s, '', { altar: true });
     Read.fillSermon(art, s, sp);
     Read.fetchMissing(s, () => Read.fillSermon(clear(art), s, sermonParts(s)));   // the verses the sermon names, where they are not with it yet
     panes.push({ key: 'sermon', name: 'The sermon', node: art });
@@ -82,15 +83,9 @@ export function render(container, route) {
   }, { passive: true });
   window.addEventListener('resize', () => row.scrollTo({ left: at * row.clientWidth }), { passive: true });
 
-  // the text size, behind Aa: the reader's sizes, for the readings and the card alike
-  const sizes = el('div', { class: 'altar-sizes', hidden: true }, seg(SIZES, state.settings.fontSize || 'm', async v => {
-    await saveSetting('fontSize', v);
-    for (const n of $$('.read-view, .lit-card', container)) n.className = n.className.replace(/size-\w+/, 'size-' + v);
-  }, { block: true, label: t('Text size') }));
-  const aa = el('button', { class: 'btn small ghost', type: 'button', text: 'Aa', 'aria-label': t('Text size'), 'aria-expanded': 'false', onclick: () => {
-    sizes.hidden = !sizes.hidden;
-    aa.setAttribute('aria-expanded', sizes.hidden ? 'false' : 'true');
-  } });
+  // the text size at the altar, A− and A+ always in the bar: one tap, for the cue cards, the altar card and the sermon alike,
+  // apart from the Bible reader's size (altarsize.js; Jerome, 2026-12-12: the cue card was far too big)
+  const sizer = AltarSize.stepper(v => AltarSize.refresh(container, v));
 
   const ref = s.ref ? formatRef(s.ref, state.settings.bookLang) : (s.refText || '');
   const what = [s.date ? fmtDate(s.date, true) : '', ref, s.congregation].filter(Boolean).join(' · ');
@@ -99,11 +94,10 @@ export function render(container, route) {
       el('div', { class: 'altar-top' }, [
         el('a', { class: 'icon altar-close', href: '#sunday', 'aria-label': t('Back to Sunday'), title: t('Back to Sunday'), text: '✕' }),
         el('span', { class: 'altar-what muted small', text: what }),
-        aa,
+        sizer,
       ]),
       names,
     ]),
-    sizes,
     row,
   ]));
   live = { show, get at() { return at; }, count: panes.length };
