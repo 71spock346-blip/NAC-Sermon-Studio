@@ -598,8 +598,11 @@ footer.copyright .elsewhere a:hover { text-decoration: underline; }
 .found-head .btn { flex: 0 0 auto; }
 .found-notes p { margin: 0 0 8px; max-width: 70ch; line-height: 1.5; }
 .found-notes .found-note { font-size: 14.5px; color: var(--ink-2); padding: 10px 12px; border-radius: var(--radius-s); background: var(--card); }
-.found-where { margin: 4px 0 0; }
-.found-where select { width: auto; max-width: 100%; flex: 0 1 340px; }
+.found-where { margin: 4px 0 0; align-items: center; flex-wrap: wrap; gap: 8px; }
+.found-where label { flex: 0 0 auto; }
+.found-where input { width: auto; min-width: 0; max-width: 100%; flex: 1 1 200px; }
+.found-where .btn { flex: 0 0 auto; }
+.found-where-error { margin: 6px 0 0; }
 .found-book { margin-top: 12px; }
 .found-book .item b { display: block; font-size: 16px; }
 .found-body h3.sub { margin: 20px 0 0; }

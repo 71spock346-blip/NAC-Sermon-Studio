@@ -181,7 +181,7 @@ async function draw() {
       return;
     }
     Search.forget();
-    const to = Search.hrefOf(text);
+    const to = Search.hrefOf(text, found ? found.where : 'all');   // other words searched from a list narrowed to a book are searched in that book too
     if (location.hash === to) draw(); else location.hash = to;
   } }, [gotoInput, el('button', { class: 'btn small ghost', type: 'submit', text: t('Search') }), closeFind]);
 
