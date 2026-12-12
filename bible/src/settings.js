@@ -27,6 +27,7 @@ import { joinForm } from './join.js';   // the sync code's form, shared with the
 import * as Welcome from './welcome.js';   // the first-time setup (About opens it again) and the "Add to Home Screen" row (Offline)
 import * as Account from './account.js';   // who is signed in on this device
 import { accountBody } from './signin.js';   // Your account: the ways in, and the signed-in card with its devices and the ways out
+import * as AltarSize from './altarsize.js';   // the text size at the altar: the cue cards and the altar cards, apart from the reader's
 
 export const VERSION = '0.2.0';
 
@@ -153,6 +154,7 @@ function appearanceSection(container) {
     el('div', { class: 'theme-row' }, [
       el('label', { class: 'f' }, [t('Look'), themeSeg, el('span', { class: 'hint muted small', text: t('"White" is the Church\'s blue and white, as on the slides. "Paper" keeps the blue with warm cream pages. "System" is White by day and Dark at night, as this phone or PC is set.') })]),
       el('label', { class: 'f' }, [t('Text size in the reader'), sizeSeg, el('span', { class: 'hint muted small', text: t('"Pulpit" is for reading while standing.') })]),
+      el('div', { class: 'f alt-row' }, [el('span', { text: t('Text size at the altar') }), AltarSize.stepper(() => {}), el('span', { class: 'hint muted small', text: t('The cue cards and the altar cards, on their own and in Altar mode. A− and A+ on those screens change it too; the reader keeps its own size.') })]),
       el('label', { class: 'f' }, [t('Letters and spacing'), readSeg, el('span', { class: 'hint muted small', text: t('"Easy-read" uses plain letters with more room between them and between the lines, in the whole app. Many people with dyslexia find it easier.') })]),
     ]),
     el('label', { class: 'f' }, [t('Book names'), langSel]),

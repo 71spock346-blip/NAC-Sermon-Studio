@@ -82,6 +82,7 @@ export const DEFAULT_SETTINGS = {
   bookLang: 'en',
   uiLang: 'en',           // language of the interface: 'en' or 'af' (i18n.js); the switch also sets bookLang and aiLang
   fontSize: 'm',
+  altarSize: 90,          // the text size of the cue cards and the altar cards, in percent of the reader's Normal size (altarsize.js); apart from the reader's
   theme: 'system',        // 'system' follows the device (white by day, dark at night); 'white', 'paper' or 'dark' are fixed
   apiKey: '',
   apiBibles: [],          // [{id, abbreviation, name, language}] chosen from the key's catalogue
@@ -117,7 +118,7 @@ export const DEFAULT_SETTINGS = {
 export const SECRET = new Set(['apiKey', 'yvKey', 'aiKey', 'guestAiKey', 'helperOpen', 'voiceKey', 'fillSeen']);
 
 /** Settings that belong to this screen rather than to the person: a phone and a PC may well differ. Sync leaves them alone. */
-export const DEVICE_ONLY = new Set(['theme', 'fontSize', 'helperOpen', 'guestAiKey', 'welcomed', 'signinAsked', 'fillSeen']);   // helperOpen and guestAiKey: a device is unlocked by hand, and a visitor's key stays with the visitor (lock.js)
+export const DEVICE_ONLY = new Set(['theme', 'fontSize', 'altarSize', 'helperOpen', 'guestAiKey', 'welcomed', 'signinAsked', 'fillSeen']);   // helperOpen and guestAiKey: a device is unlocked by hand, and a visitor's key stays with the visitor (lock.js)
 
 /** Settings that may change often and matter little: sent on with the next sync rather than at once. */
 const LAZY = new Set(['lastRef']);

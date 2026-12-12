@@ -403,7 +403,7 @@ stays in whichever translation is chosen; the Catechism's text and index are Eng
   language (`en`, `af`), travel with the sync and are not in the backup. `#liturgy`
   lists the cards in the app's language (or the other's when only that booklet is
   loaded); `#liturgy/<key>` is one card, with an EN | AF switch when both are loaded, the
-  reader's text sizes under "Aa" and a screen wake lock. Liturgy is a row under
+  text size at the altar under A− and A+ (`src/altarsize.js`) and a screen wake lock. Liturgy is a row under
   Handbooks, with the Catechism, on a PC and on a phone, and Handbooks stays lit while
   it is open; on a phone the cards sit at the top of Prepare as well. `node tools/test_booklet.mjs booklet.pdf` reads a PDF in Node and prints
   the cards (after `npm install --no-save pdfjs-dist@5.4.624` in `bible/`). **Print** on a card,
@@ -496,7 +496,13 @@ stays in whichever translation is chosen; the Catechism's text and index are Eng
   (`src/altar.js`, `#altar/<id>`) is the service itself on one full screen: the cue cards,
   then the altar card, a swipe apart (panes that snap sideways; the names at the top and
   the arrow keys move too), and the sermon as a third pane when it is written, in the
-  reader's text size, the screen kept awake, the header, menu and bar hidden (`body.altar`).
+  text size at the altar, the screen kept awake, the header, menu and bar hidden (`body.altar`).
+  **The text size at the altar** (`src/altarsize.js`, setting `altarSize`, this device only)
+  is apart from the reader's: the cue cards (Read and Altar mode), the altar cards of the
+  Liturgy and the sermon in Altar mode take it, as a percentage of the reader's Normal size
+  (60% to 160% in steps of 10, 90% to start; `.alt-size` in styles.css). A− and A+ sit in the
+  bar of Altar mode, the head of the cue cards' sheet and a Liturgy card, and under
+  Settings → Appearance.
   "Mark as held" (with Undo)
   puts the next service in its place; a past service not marked as held is named under
   the card with the same button, and the two services after the next are listed. On a
@@ -630,6 +636,7 @@ stays in whichever translation is chosen; the Catechism's text and index are Eng
 - `src/reader.js`, `src/notes.js`, `src/prepare.js`, `src/settings.js` – the tabs
 - `src/sunday.js` – the Sunday tab, the front door where the app opens: the next divine service, how far its preparation is, one tap to the cue cards, the sermon, the altar card and the text word in large letters, Mark as held
 - `src/altar.js` – Altar mode: the cue cards, the altar card and the sermon of one preparation on one full screen, a swipe apart, from the Sunday card
+- `src/altarsize.js` – the text size at the altar: A− and A+ for the cue cards and the altar cards, apart from the reader's size
 - `src/search.js` – the verses a search found, in the reader: reading the built-in Bibles whole, the pasted chapters, API.Bible's search; `src/search-lib.js` – the finding itself (word endings, spelling, order), without the page
 - `src/more.js` – the phone's More tab: the nine sections its bar has no room for, in groups, Handbooks first and the Tools under their heading
 - `src/mis.js` – the MIS section: opens the Church's site over the installed app, or in a tab of its own from a browser
