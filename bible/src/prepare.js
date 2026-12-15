@@ -254,7 +254,7 @@ export function render(container, route) {
   container.classList.remove('editing');   // the editor's step bar takes room beside the page on a wide PC (styles.css)
   if (route[1]) {
     const s = state.sermons.find(x => x.id === route[1]);
-    if (s && s.apostle) { location.replace('#record/' + s.id); return; }   // a Sunday an Apostle held with his own word: nothing of the minister's to prepare, only its record (apostle.js)
+    if (s && (s.apostle || s.recordOnly)) { location.replace('#record/' + s.id); return; }   // a Sunday an Apostle held with his own word, or a service the deacons started on their link: nothing of the minister's to prepare, only its record (apostle.js, fill.js)
     if (s) {
       if (Guides.upgrade(s)) saveSermon(s).catch(() => {});   // made before the Guide's Context and Summary had steps of their own
       container.classList.add('editing');
@@ -273,8 +273,8 @@ export function render(container, route) {
    card, guides.js heldToggle); the choice holds while the app is open. A search finds them all the same. */
 let heldShown = false;
 
-/** The minister's own preparations: not the Sundays an Apostle held with his own word, which Sunday and the service record show (apostle.js). */
-const mine = () => state.sermons.filter(s => !s.apostle);
+/** The minister's own preparations: not the Sundays an Apostle held with his own word, which Sunday and the service record show (apostle.js), nor a service the deacons started on their link (fill.js). */
+const mine = () => state.sermons.filter(s => !s.apostle && !s.recordOnly);
 
 function renderList(container, q = '') {
   const search = el('input', { type: 'search', placeholder: t('Search by text, congregation or theme…'), 'aria-label': t('Search preparations'), autocomplete: 'off' });

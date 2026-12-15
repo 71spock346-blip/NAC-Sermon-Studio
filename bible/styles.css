@@ -1984,6 +1984,12 @@ div.f.alt-row .hint { font-weight: 400; }
 /* on the deacon's page, "Sent at 10:47." stays in sight at the foot of the screen while the form is scrolled */
 .fill-status { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 30; max-width: calc(100vw - 24px); padding: 7px 14px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-pop); font-weight: 600; }
 .fill-status:empty { display: none; }
+/* on the deacon's page, under the record's head: start the record of a later service the link does not show */
+.fill-later { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--card); }
+.fill-later summary { cursor: pointer; font-weight: 600; }
+.fill-later p { margin: 8px 0; line-height: 1.45; }
+.fill-later .row { align-items: flex-end; }
+.fill-later label.f { flex: 1 1 160px; margin: 0; }
 .fill-status.warn { color: var(--c-amber); }
 body.fill { --tabbar: 0px; --update-h: 0px; }   /* no bar under the thumb on the deacon's page */
 body.fill main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }   /* room under the last box for "Sent at" */

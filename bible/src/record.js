@@ -30,8 +30,8 @@
  * of Reminders do), "Copy" puts it on the clipboard; it is in the language of
  * the app.
  */
-import { el, clear, toast, copyText, fmtDate, today } from './ui.js';
-import { state, saveSermon } from './store.js';
+import { el, clear, toast, copyText, fmtDate, today, confirmBox } from './ui.js';
+import { state, saveSermon, deleteSermon } from './store.js';
 import { t, locale } from './i18n.js';
 import { formatRef, parseRef } from './books.js';
 import * as Pdf from './pdf.js';
@@ -292,7 +292,7 @@ export function recordView(container, s, opts = {}) {
   const h = header(s);
   const page = el('div', { class: 'record' + (fill ? ' fill' : '') });
   // the Apostle's Sunday has no preparation of the minister's own to open
-  page.append(el('div', { class: 'docbar' }, [el('h2', { text: t('Service record') }), el('span', { class: 'spacer' }), fill ? fill.status : s.apostle ? null : el('a', { class: 'btn small ghost', href: `#prepare/${s.id}`, text: t('Open the preparation') })]));
+  page.append(el('div', { class: 'docbar' }, [el('h2', { text: t('Service record') }), el('span', { class: 'spacer' }), fill ? fill.status : s.apostle || s.recordOnly ? null : el('a', { class: 'btn small ghost', href: `#prepare/${s.id}`, text: t('Open the preparation') })]));
   const pick = fill ? null : picker(s);
   if (pick) page.append(pick);
   const headLine = el('div', { class: 'muted small', text: [h.kind, h.ref].filter(Boolean).join(' · ') });
@@ -307,6 +307,17 @@ export function recordView(container, s, opts = {}) {
     page.append(el('div', { class: 'record-apostle' }, [
       el('p', { text: Apostle.apostleLine(s) }),
       Apostle.backButton(s, () => { clearTimeout(timer); location.hash = '#record'; }),
+    ]));
+  } else if (s.recordOnly) {
+    // a service the deacons started on their link (fill.js): no preparation of his, and a way to take it away again
+    page.append(el('div', { class: 'record-apostle' }, [
+      el('p', { text: t('Your deacons started this record on their link, for a service you did not hold or were not at.') }),
+      el('button', { class: 'btn small ghost danger', type: 'button', text: t('Remove this record'), onclick: async () => {
+        if (!(await confirmBox(t('Remove this record? What your deacons typed for this service is then gone from your app.'), t('Remove this record'), true))) return;
+        clearTimeout(timer); timer = null;
+        await deleteSermon(s.id);
+        location.hash = '#record';
+      } }),
     ]));
   } else if (Apostle.canMark(s)) {
     // a Sunday of the minister's own: an Apostle or a District Apostle may hold it with a word of his own
