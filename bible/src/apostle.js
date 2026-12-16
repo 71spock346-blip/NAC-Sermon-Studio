@@ -43,7 +43,7 @@ export const conductor = s => [s.apostle.by === 'DA' ? 'DA' : 'AP', s.apostle.na
 const SUNDAY_KINDS = ['', 'Sunday divine service', 'Divine service for the departed', 'Other'];
 /** A preparation of the usual congregation (or of none named), and not such an entry itself. */
 function ours(s) {
-  if (s.apostle) return false;
+  if (s.apostle || s.recordOnly) return false;
   const usual = (state.settings.congregation || '').trim().toLowerCase();
   const c = (s.congregation || '').trim().toLowerCase();
   return !usual || !c || c === usual;

@@ -23,6 +23,19 @@
  * deacons only; "Stop the link" deletes the copy on the server, and the link
  * then says it was stopped.
  *
+ * The minister need not be there (Jerome, 15 Dec 2026: "What if sometimes I
+ * do not hold the service and am not in the congregation. Can they still do
+ * the record?"). The link follows the services of his own congregation only:
+ * a preparation for another congregation, where he preaches that day, does
+ * not take it. And when a later service is not on the link (a priest held
+ * it, and the minister has no preparation for it), a deacon starts its
+ * record on the deacon's page: the link then shows that service (started:
+ * 'deacons'), and the record that was on it goes along as `prev`, so that
+ * nothing typed for it is lost before the minister's app has taken it in.
+ * His app takes such a service in as an entry of its own (recordOnly): only a
+ * service record, not a preparation, as the Apostle's Sunday is; or, when he
+ * has a preparation of his congregation on that day after all, into that.
+ *
  * Each side keeps what it last agreed with the server (the base). What one
  * side changed since then goes in field by field; when both changed the same
  * field, the server's wins (merge3). On the minister's device the deacons'
@@ -30,9 +43,9 @@
  * other devices; an open record shows them as they come, the box being typed
  * in excepted.
  */
-import { el, clear, toast, sheet, confirmBox, copyText, fmtDate } from './ui.js';
+import { el, clear, toast, sheet, confirmBox, copyText, fmtDate, today } from './ui.js';
 import { t, lang } from './i18n.js';
-import { state, saveSetting, saveSermon } from './store.js';
+import { state, saveSetting, saveSermon, uid } from './store.js';
 import { newCode } from './sync.js';
 import * as Record from './record.js';
 
@@ -198,6 +211,47 @@ function headOf(s) {
   return { date: s.date || '', congregation: s.congregation || state.settings.congregation || '', occasion: s.occasion || 'Sunday divine service', ref: s.ref || null, refText: s.refText || '' };
 }
 const recordOrStart = s => (s.record ? Record.recordOf(s) : Record.started(s));
+/** A service of the minister's own congregation (or of none named): a preparation for another congregation, where he preaches that day, is not one his deacons record. */
+export function ofHome(s) {
+  const usual = String(state.settings.congregation || '').trim().toLowerCase();
+  const c = String((s && s.congregation) || '').trim().toLowerCase();
+  return !usual || !c || c === usual;
+}
+/** The service the link shows: the Record tab's choice (today's, else the last one held), among the services of his own congregation. */
+export const linkService = (list = state.sermons, now) => Record.serviceFor(list.filter(ofHome), now);
+const wasDeleted = id => !!(state.deleted && state.deleted.sermons && state.deleted.sermons[id]);
+
+/**
+ * A service the deacons started on the link, as an entry of its own on the
+ * minister's device: its day, the congregation, the kind of service and the
+ * record. It is held, and it is not a preparation of his (recordOnly): the
+ * Prepare list leaves it out, and the Record tab shows it.
+ */
+export function entryFor(data) {
+  const h = data.head || {};
+  return {
+    id: data.sid, date: h.date || '', congregation: h.congregation || state.settings.congregation || '', occasion: h.occasion || 'Sunday divine service',
+    ref: null, refText: h.refText || '', title: '', theme: '', hymns: { opening: '', sermon: '', communion: '', closing: '' },
+    status: 'held', recordOnly: true, record: Record.recordOf({ record: data.record }),
+  };
+}
+
+/** The record that was on the link before a deacon started a later one: what was typed in it comes into that service here, once. */
+async function takePrev(prev, seen) {
+  if (!prev || !prev.sid) return;
+  const key = prev.sid + '|' + (prev.at || '');
+  if (state.settings.fillPrevTaken === key) return;
+  const s = state.sermons.find(x => x.id === prev.sid);
+  if (s) {
+    const base = seen && seen.sid === prev.sid ? seen.base : null;
+    const mine = recordOrStart(s);
+    const merged = merge3(base, mine, prev.record);
+    if (!same(merged, mine)) { s.record = merged; await saveSermon(s); }
+  } else if (prev.started === 'deacons' && !wasDeleted(prev.sid)) {
+    await saveSermon(entryFor(prev));   // started by the deacons and never seen here: it is kept all the same
+  }
+  await saveSetting('fillPrevTaken', key);
+}
 /** What this device last agreed with the server for the link: {code, sid, etag, base, data} (a setting of this device only). */
 const seenFor = code => { const x = state.settings.fillSeen; return x && x.code === code ? x : null; };
 /** Keeps what was agreed apart from the preparation's own record, which is changed in place (an Apostle's own word sets its Conducted by). */
@@ -270,7 +324,7 @@ async function once() {
       if (link() && link().code === code) await saveSetting('fillLink', null);
       return;
     }
-    const target = Record.serviceFor();
+    const target = linkService();
     if (got.missing) {
       if (target) await publish(code, target, '');
       return;
@@ -278,14 +332,28 @@ async function once() {
     const data = got.unchanged ? seen.data : got.data;
     let etag = got.unchanged ? seen.etag : got.etag;
     const day = (data.head && data.head.date) || '';
-    const s = state.sermons.find(x => x.id === data.sid);
+    if (data.prev) await takePrev(data.prev, seen);
+    let s = state.sermons.find(x => x.id === data.sid);
+    if (!s && data.started === 'deacons' && !wasDeleted(data.sid)) {
+      // a service the deacons started on the link: into his own preparation of that day, when he has one; else an entry of its own
+      const own = state.sermons.find(x => x.date === day && ofHome(x) && !x.recordOnly && !x.apostle);
+      if (own) {
+        const mine = recordOrStart(own);
+        const merged = merge3(null, mine, data.record);
+        if (!same(merged, mine)) { own.record = merged; await saveSermon(own); }
+        await publish(code, own, etag);
+        return;
+      }
+      s = await saveSermon(entryFor(data));
+    }
     const base = seen && seen.sid === data.sid ? seen.base : null;
     // The link's service has left its day: deleted, or moved to the Wednesday by an Apostle's own word. The
     // service now on that day takes the link over, with the deacons' lines (the Apostle's entry, which has the
     // record that was typed); a newer one takes it as usual. A device that never had the service (not synced
     // yet) does not count it as gone.
     const left = s ? (s.date || '') !== day : !!(state.deleted && state.deleted.sermons && state.deleted.sermons[data.sid]);
-    if (left && target && target.id !== data.sid && (target.date || '') >= day) {
+    // a service the deacons started and the minister removed here: the link goes back to his last one
+    if (left && target && target.id !== data.sid && ((target.date || '') >= day || (!s && data.started === 'deacons'))) {
       if ((target.date || '') === day) {
         const mine = recordOrStart(target);
         const merged = merge3(base, mine, data.record);
@@ -335,7 +403,7 @@ export function start() {
 /** Makes the link and puts the current service on it; the sheet with the link follows. */
 async function makeLink(s) {
   const code = newCode();
-  const done = await publish(code, Record.serviceFor() || s, '');
+  const done = await publish(code, linkService() || s, '');
   if (!done || done === 'gone') throw new Error(t('The link could not be made. Try again in a moment.'));
   await saveSetting('fillLink', { code, at: new Date().toISOString() });
   return code;
@@ -433,6 +501,13 @@ export function ownerBox(s, redraw) {
 
 /* ------------------------------------------------------------ the deacons' page */
 
+/** The kinds of service a deacon can start a record of. */
+const LATER_KINDS = ['Sunday divine service', 'Midweek divine service', 'Divine service for the departed', 'Other'];
+/** The usual kind on a day: a Sunday's divine service, a Wednesday's midweek one. */
+export const kindOf = d => { const w = new Date(String(d) + 'T12:00:00').getDay(); return w === 0 ? 'Sunday divine service' : w === 3 ? 'Midweek divine service' : 'Other'; };
+/** The day after a yyyy-mm-dd. */
+export const nextDay = d => { const x = new Date(String(d) + 'T12:00:00'); x.setDate(x.getDate() + 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
 /**
  * The page a deacon opens with the link (#fill/<code>, app.js): only the
  * record of the service on the link, sent as it is typed; the minister's
@@ -475,6 +550,64 @@ export function openPage(container, code, { setLang, setPlace } = {}) {
     if (setPlace) setPlace((data.head && data.head.congregation) || '');   // the page's title: Service Record Gezina
     clear(container);
     page = Record.recordView(container, asPrep({ ...data, record: rec || data.record }), { fill: { status, save: () => { pacing.stir(); clearTimeout(sendT); say(t('Sending…')); sendT = setTimeout(send, SEND_AFTER); } } });
+    const later = laterBox();
+    const head = page.el.querySelector('.record-head');
+    if (later && head) head.after(later);
+  }
+
+  /**
+   * A later service that is not on the link (the minister did not hold it, or
+   * is away, and has no preparation for it): a deacon starts its record here.
+   * Folded away, under the heading, while the link shows a day before today.
+   */
+  function laterBox() {
+    const day = (data && data.head && data.head.date) || '';
+    const now = today();
+    if (!day || day >= now) return null;
+    const from = nextDay(day);
+    const date = el('input', { type: 'date', value: now, min: from, max: now });
+    const kind = el('select', {}, LATER_KINDS.map(k => el('option', { value: k, text: t(k) })));
+    const fitKind = () => { kind.value = kindOf(date.value); };
+    date.addEventListener('change', fitKind);
+    fitKind();
+    const go = el('button', { class: 'btn', type: 'button', text: t('Start this record'), onclick: async () => {
+      const when = date.value;
+      if (!when || when < from || when > today()) { toast(t('Choose a date after {date}, up to today.', { date: fmtDate(day, true) }), true); return; }
+      if (!(await confirmBox(t('Start the record of {date}? The link then shows that service. What was typed for {old} stays with the minister.', { date: fmtDate(when, true), old: fmtDate(day, true) }), t('Start this record')))) return;
+      go.disabled = true;
+      try { await startLater(when, kind.value); } finally { go.disabled = false; }
+    } });
+    return el('details', { class: 'fill-later' }, [
+      el('summary', { text: t('A later service is not on this link?') }),
+      el('p', { class: 'small', text: t('The link shows the record of {date}. When a later service is not here, for instance one the minister did not hold, start its record here.', { date: fmtDate(day, true) }) }),
+      el('div', { class: 'row' }, [
+        el('label', { class: 'f' }, [el('span', { text: t('Date of the service') }), date]),
+        el('label', { class: 'f' }, [el('span', { text: t('Occasion') }), kind]),
+      ]),
+      el('div', { class: 'row' }, [go]),
+    ]);
+  }
+
+  /** The later service on the link: its record starts empty (the time as the last one's on that weekday), and the record that was on it goes along for the minister's app. */
+  async function startLater(when, occasion) {
+    if (sendT) { clearTimeout(sendT); await send(); }   // what was just typed for the service on the link goes first
+    if (!data || busy) { toast(t('Someone else changed the record just now. Look again, then try once more.'), true); return; }
+    busy = true;
+    try {
+      const rec = Record.recordOf({ record: {} });
+      const was = Record.recordOf({ record: data.record });
+      const weekday = d => new Date(d + 'T12:00:00').getDay();
+      if (data.head && data.head.date && weekday(data.head.date) === weekday(when)) rec.start = was.start;
+      const prev = { sid: data.sid, head: data.head, record: was, at: data.at || '', started: data.started || '' };
+      const next = { v: 1, sid: uid(), head: { date: when, congregation: (data.head && data.head.congregation) || '', occasion, ref: null, refText: '' }, lang: data.lang, record: rec, by: 'deacon', started: 'deacons', prev, at: new Date().toISOString() };
+      let tag;
+      try { tag = await sendSlot(code, next, etag); } catch (e) { toast(e.offline ? t('No connection to the server.') : t('Not sent: {error}', { error: e.message || e }), true); return; }
+      if (!tag) { toast(t('Someone else changed the record just now. Look again, then try once more.'), true); busy = false; load(); return; }
+      etag = tag; data = next; base = rec; sentAt = null;
+      draw();
+      sayDone();
+      toast(t('The link now shows the service of {date}.', { date: fmtDate(when, true) }));
+    } finally { busy = false; }
   }
 
   async function load() {
