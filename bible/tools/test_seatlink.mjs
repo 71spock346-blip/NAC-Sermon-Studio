@@ -104,4 +104,14 @@ test('a plan started on the link is told apart, and only with a plan id', () => 
   assert.equal(S.cleanData({ made: 'admin' }).made, '');
 });
 
+test('the plan left behind when a new one is started travels whole, or not at all', () => {
+  const d = S.cleanData({ rowId: 'plan:mjb2k3x9a1b2c3', made: 'guest', plan: plan(), roster: [], prev: { rowId: 'plan:old', made: 'admin', plan: plan({ seats: { 1: 'Pr. Coskey' } }) } });
+  assert.equal(d.prev.rowId, 'plan:old');
+  assert.equal(d.prev.made, '');
+  assert.deepEqual(d.prev.plan.seats, { 1: 'Pr. Coskey' });
+  assert.equal(S.cleanData({ prev: { rowId: '', plan: plan() } }).prev, null);
+  assert.equal(S.cleanData({ prev: 'x' }).prev, null);
+  assert.equal(S.cleanData({}).prev, null);
+});
+
 console.log(`\n${n} checks passed`);
