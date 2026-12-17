@@ -3,6 +3,10 @@
     { "source": "/service-record", "destination": "/api/record?lang=en" },
     { "source": "/service-record/:name", "destination": "/api/record?lang=en&name=:name" },
     { "source": "/diensrekord", "destination": "/api/record?lang=af" },
-    { "source": "/diensrekord/:name", "destination": "/api/record?lang=af&name=:name" }
+    { "source": "/diensrekord/:name", "destination": "/api/record?lang=af&name=:name" },
+    { "source": "/seating-plan", "destination": "/api/record?kind=seat&lang=en" },
+    { "source": "/seating-plan/:name", "destination": "/api/record?kind=seat&lang=en&name=:name" },
+    { "source": "/sitplekplan", "destination": "/api/record?kind=seat&lang=af" },
+    { "source": "/sitplekplan/:name", "destination": "/api/record?kind=seat&lang=af&name=:name" }
   ]
 }
