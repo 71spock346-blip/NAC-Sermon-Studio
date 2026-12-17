@@ -114,4 +114,12 @@ test('the plan left behind when a new one is started travels whole, or not at al
   assert.equal(S.cleanData({}).prev, null);
 });
 
+test('who opens the cups travels with the plan, also a name that is not on the roster', () => {
+  const p = plan({ communion: { serves: [], pairs: [], openers: ['Pr. Swart', 'Br. Smith', '', 42] } });
+  const back = S.unflat(S.flat(p), 'gezina');
+  assert.deepEqual(back.communion.openers, ['Pr. Swart', 'Br. Smith', '42']);
+  assert.deepEqual(S.planOf(plan()).communion.openers, []);
+  assert.equal(S.planOf(plan({ communion: { openers: Array(30).fill('X') } })).communion.openers.length, 20);
+});
+
 console.log(`\n${n} checks passed`);

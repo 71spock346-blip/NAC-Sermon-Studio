@@ -92,6 +92,7 @@ export function planOf(p) {
   out.communion = {
     serves: arr(com.serves, 60).map(x => ({ seat: str(obj(x).seat, 24), text: str(obj(x).text, 200) })),
     pairs: arr(com.pairs, 60).map(x => [str(arr(x, 2)[0], 24), str(arr(x, 2)[1], 24)]),
+    openers: arr(com.openers, 20).map(x => str(x, 80)).filter(Boolean),
   };
   return out;
 }
@@ -115,7 +116,7 @@ export function unflat(f, layoutId) {
   const p = planOf({ layoutId });
   p.date = f.date || ''; p.service = f.service || ''; p.note = f.note || '';
   try { p.cups = JSON.parse(f.cups || 'null') || { left: 0, right: 0 }; } catch (e) { /* the default stays */ }
-  try { p.communion = JSON.parse(f.com || 'null') || { serves: [], pairs: [] }; } catch (e) { /* the default stays */ }
+  try { p.communion = JSON.parse(f.com || 'null') || { serves: [], pairs: [], openers: [] }; } catch (e) { /* the default stays */ }
   for (const [k, v] of Object.entries(f)) {
     if (k.startsWith('seat:') && v) p.seats[k.slice(5)] = v;
     else if (k.startsWith('st:')) { try { p.stations[k.slice(3)] = JSON.parse(v) || []; } catch (e) { p.stations[k.slice(3)] = []; } }

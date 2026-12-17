@@ -104,7 +104,7 @@ function newPlan(layout) {
     seats: {},
     stations: Layout.blankStations(layout),
     cups: JSON.parse(JSON.stringify(layout.cups || { left: 0, right: 0 })),
-    communion: { serves: [], pairs: [] },
+    communion: { serves: [], pairs: [], openers: [] },
     note: '',
     savedId: null,
   };
@@ -243,7 +243,7 @@ function stepIntro() {
   switch (view.section) {
     case 'roster': return t('Type in the names from the roster you were sent: choose the title, type the surname and tap Add.');
     case 'seats': return t('Tap a seat on the picture, or choose a name next to each seat number below.');
-    case 'communion': return t('Tap a striped box on the picture to choose who stands there. Below, fill in who serves which part and who takes the cups.');
+    case 'communion': return t('Tap a striped box on the picture to choose who stands there. Below, choose who opens the cups, who serves which part and who takes the cups.');
     case 'plans': return shared ? t('Your changes are already saved on the link. Make the PDF, share it or print it here.') : t('Save the plan, then make the PDF or print it. You can also send it to others with a link.');
     default: return t('This is where the church building is drawn. You only need it for a new congregation, or when the building changes.');
   }
@@ -456,6 +456,45 @@ function stepper(label, value, max, onDelta) {
   ]);
 }
 
+/**
+ * Who opens the cups: names picked from the roster with a tap, and anyone not
+ * on it typed in. They are kept as the names stand (com.openers), so a name
+ * typed here does not have to be on the roster.
+ */
+function openersBlock(com) {
+  com.openers = Array.isArray(com.openers) ? com.openers : [];
+  const changed = () => { saveDraft(); refreshSaveState(); drawSection(); };
+  const names = roster().filter(p => (p.name || '').trim()).map(personLabel).filter(Boolean);
+  const all = [...names, ...com.openers.filter(n => !names.includes(n))];
+  const chips = el('div', { class: 'row chips' });
+  for (const n of all) {
+    const on = com.openers.includes(n);
+    chips.append(el('button', {
+      class: 'chip seat-chip' + (on ? ' on' : ''), type: 'button', text: (on ? '✓ ' : '') + n, 'aria-pressed': on ? 'true' : 'false',
+      onclick: () => {
+        const i = com.openers.indexOf(n);
+        if (i >= 0) com.openers.splice(i, 1); else com.openers.push(n);
+        changed();
+      },
+    }));
+  }
+  const other = el('input', { type: 'text', placeholder: t('Someone not on the roster'), 'aria-label': t('Someone not on the roster'), autocomplete: 'off', autocapitalize: 'words' });
+  const form = el('form', { class: 'row line seat-add', onsubmit: e => {
+    e.preventDefault();
+    const n = other.value.trim().slice(0, 80);
+    if (!n) { other.focus(); return; }
+    if (!com.openers.includes(n)) com.openers.push(n);
+    changed();
+  } }, [other, el('button', { class: 'btn', type: 'submit', text: t('Add') })]);
+  return [
+    el('h3', { class: 'step-head', text: t('Who opens the cups') }),
+    el('p', { class: 'muted small', text: all.length ? t('Tap the names of the ones who open the communion cups. Tap a name again to take it off.') : t('There are no names on the roster yet. Type a name below.') }),
+    all.length ? chips : '',
+    el('p', { class: 'seat-left' + (com.openers.length ? ' done' : ''), text: com.openers.length ? t('Opens the cups: {names}', { names: com.openers.join(', ') }) : t('No one chosen yet.') }),
+    form,
+  ];
+}
+
 function secCommunion(panel) {
   const com = draft.communion;
   const serves = el('tbody');
@@ -471,6 +510,7 @@ function secCommunion(panel) {
     el('td', {}, [el('button', { class: 'icon', type: 'button', title: t('Remove row'), 'aria-label': t('Remove row'), text: '×', onclick: () => { com.pairs.splice(i, 1); saveDraft(); drawSection(); refreshSaveState(); } })]),
   ])));
   const card = el('div', { class: 'card' }, [
+    ...openersBlock(com),
     el('h3', { class: 'step-head', text: t('Who serves which part') }),
     el('p', { class: 'muted small', text: t('Choose the seat number of the minister, then type the part they serve.') }),
     com.serves.length ? el('table', { class: 'grid seating-grid' }, [el('thead', {}, [el('tr', {}, [el('th', { text: t('Seat') }), el('th', { text: t('Serves') }), el('th', {})])]), serves]) : '',
@@ -560,6 +600,8 @@ function secRoster(panel) {
       person.rank = rank.value.trim(); person.name = name.value.trim();
       const now = personLabel(person), seat = was && seatOf(was);
       if (seat && now !== was) { draft.seats[seat] = now; saveDraft(); }
+      const op = draft.communion && draft.communion.openers;   // a name that opens the cups follows the change too
+      if (was && now !== was && op && op.includes(was)) { op[op.indexOf(was)] = now; saveDraft(); }
       await saveRoster(list); drawPlan();
     };
     rank.addEventListener('change', update); name.addEventListener('change', update);
