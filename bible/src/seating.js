@@ -20,8 +20,9 @@
  * in (seatlink.js). On the minister's devices that plan is saved as it is
  * changed, so what he changes goes out to the link and what others change
  * comes in. The link itself opens this tab in a mode of its own (openShared):
- * that one plan, its seats and communion, the sheet; no congregation to
- * choose, no roster, layout or saved plans, and nothing kept on the device.
+ * that one plan, its roster, seats and communion, the sheet, and a button to
+ * start a new, empty plan; no congregation to choose, no layout or saved
+ * plans, and nothing kept on the device.
  */
 import { el, clear, $, $$, toast, seg, sheet, confirmBox, download, copyText } from './ui.js';
 import { state, saveSeating, deleteSeating, uid } from './store.js';
@@ -43,7 +44,7 @@ const ZOOMS = [100, 150, 200, 300];
 let view = { section: 'seats', selected: null, zoom: 0 };
 let draft = null;
 let box = null;            // the tab's container, so a redraw can be asked for from anywhere
-let shared = null;         // the page a seating link opens (openShared): {layout, roster, changed, status}
+let shared = null;         // the page a seating link opens (openShared): {layout, roster, changed, newPlan, status}
 
 /* ------------------------------------------------------------- the rows */
 
@@ -69,6 +70,7 @@ function roster() {
   return DEFAULT_ROSTER.map(r => ({ id: uid(), rank: r[0], name: r[1], color: r[2] }));
 }
 async function saveRoster(list) {
+  if (shared) { shared.roster = list; shared.changed(); return; }   // the link's page: out to the server, nothing kept here
   await saveSeating({ id: 'roster', kind: 'roster', roster: list });
 }
 const personLabel = p => ((p.rank || '') + ' ' + (p.name || '')).trim();
@@ -752,10 +754,11 @@ function renderShared(container) {
   const actions = [el('button', { class: 'btn ghost', type: 'button', text: t('Save PDF'), onclick: () => makePdf(false) })];
   if (PdfExport.canShareFiles()) actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Share PDF'), onclick: () => makePdf(true) }));
   actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Print'), onclick: printSheet }));
+  actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Start a new plan'), onclick: startSharedPlan }));
   container.append(el('div', { class: 'row' }, actions));
   if (shared.status) container.append(el('div', { class: 'row' }, [shared.status]));
-  if (view.section !== 'seats' && view.section !== 'communion') view.section = 'seats';
-  container.append(seg([['seats', 'Seats'], ['communion', 'Communion']],
+  if (!['roster', 'seats', 'communion'].includes(view.section)) view.section = 'seats';
+  container.append(seg([['roster', 'Roster'], ['seats', 'Seats'], ['communion', 'Communion']],
     view.section, v => { view.section = v; drawSection(); }, { block: true, label: t('Seating sections') }));
   container.append(el('div', { id: 'seating-section' }));
   drawPlan();
@@ -763,6 +766,14 @@ function renderShared(container) {
 }
 
 const asDraft = (layout, plan) => ({ ...SeatLink.planOf(plan), layoutId: layout.id, savedId: null });
+
+/** On the link's page: a new, empty plan in place of the one there; the minister keeps that one in his saved plans. */
+async function startSharedPlan() {
+  if (!shared || !shared.newPlan) return;
+  if (!(await confirmBox(t('Start a new, empty plan on this link? Everyone with the link sees the new plan from now on. The plan that is on it now stays with the minister.'), t('Start a new plan')))) return;
+  const blank = newPlan(shared.layout);
+  if (await shared.newPlan(SeatLink.planOf(blank))) { view.section = 'seats'; toast(t('A new plan is on the link.')); }
+}
 
 /**
  * The seating link opened (#seat/<code>, app.js): the plan in `data` on the
@@ -773,13 +784,15 @@ const asDraft = (layout, plan) => ({ ...SeatLink.planOf(plan), layoutId: layout.
  */
 export function openShared(container, data, opts) {
   const layout = { ...data.layout, builtin: true };
-  shared = { layout, roster: (data.roster || []).map(p => ({ ...p, id: p.id || uid() })), changed: opts.changed, status: opts.status };
+  shared = { layout, roster: (data.roster || []).map(p => ({ ...p, id: p.id || uid() })), changed: opts.changed, newPlan: opts.newPlan, status: opts.status };
   draft = asDraft(layout, opts.plan || data.plan);
   view.selected = null;
   render(container);
 }
 /** The plan on the link's page as it is now. */
 export const sharedCurrent = () => SeatLink.planOf(draft);
+/** The roster on the link's page as it is now. */
+export const sharedRoster = () => (shared ? shared.roster : []);
 /** A newer plan, layout or roster from the link: on the page, drawn again unless something is being typed or picked. */
 export function applyShared(data, plan) {
   if (!shared) return;
@@ -798,6 +811,10 @@ export function applyShared(data, plan) {
 SeatLink.connect({
   layoutOf: id => { const l = layoutById(id); if (!l) return null; const c = JSON.parse(JSON.stringify(l)); delete c.background; delete c.builtin; return c; },
   roster: () => roster(),
+  saveRoster: list => {   // others changed the roster on the link: a name already here keeps its id
+    const here = roster();
+    return saveRoster(list.map(p => { const same = here.find(h => personLabel(h) === personLabel(p)); return { id: same ? same.id : uid(), rank: p.rank, name: p.name, color: p.color }; }));
+  },
   open: () => !!box && box.isConnected && !box.hidden && isLinkPlan(),
 });
 
@@ -805,6 +822,7 @@ SeatLink.connect({
 document.addEventListener('sb-seatlink', e => {
   if (shared || !draft) return;
   const d = e.detail || {};
+  if (d.moved && draft.savedId === d.from && !isDirty()) d.rowId = d.moved;   // the link moved to a new plan: the open link plan follows it
   if (d.rowId && draft.savedId === d.rowId) {
     const row = state.seating.find(r => r.id === d.rowId);
     if (!row) return;
