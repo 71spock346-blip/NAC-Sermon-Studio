@@ -81,8 +81,8 @@ import * as Sync from './sync.js';
 import * as Account from './account.js';   // who is signed in on this device (the account the sync follows)
 import * as Signin from './signin.js';   // finishes a sign-in begun before this start (an email link, Google's page coming back)
 import * as Update from './update.js';   // a newer version of the app on the site: a bar offers to load it
-import * as Fill from './fill.js';
-import * as SeatLink from './seatlink.js';   // the seating link: one seating plan anyone with the link can fill in   // the deacons' link: the service record filled in on their phones
+import * as Fill from './fill.js';   // the deacons' link: the service record filled in on their phones
+import * as SeatLink from './seatlink.js';   // the seating link: one seating plan anyone with the link can fill in
 import * as Welcome from './welcome.js';   // first-time setup: five steps on a new device, once, after the splash
 
 const TABS = {

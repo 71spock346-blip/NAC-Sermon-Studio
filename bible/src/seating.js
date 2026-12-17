@@ -102,11 +102,12 @@ function newPlan(layout) {
 }
 function saveDraft() {
   if (shared) { shared.changed(); return; }   // the link's page: out to the server, nothing kept here
+  const live = isLinkPlan();   // the plan on the seating link is saved as it is changed, so it goes out to the link
+  if (live) markSaved(draft);
   try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (e) { /* a full or blocked store: the plan still works, it is just not kept */ }
-  if (isLinkPlan()) {   // the plan on the seating link is saved as it is changed, so it goes out to the link
+  if (live) {
     const copy = JSON.parse(JSON.stringify(draft));
     delete copy.savedHash; delete copy.savedId;
-    markSaved(draft);
     saveSeating({ id: draft.savedId, kind: 'plan', plan: copy });
   }
 }
@@ -115,6 +116,10 @@ const isLinkPlan = () => !shared && !!draft && !!draft.savedId && draft.savedId 
 function loadDraft() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { d = null; }
+  if (d && d.savedId && d.savedId === SeatLink.linkRowId()) {   // the plan on the seating link opens again as it stands now
+    const row = state.seating.find(r => r.id === d.savedId && r.kind === 'plan');
+    if (row && row.plan && layoutById(row.plan.layoutId)) { const p = { ...JSON.parse(JSON.stringify(row.plan)), savedId: row.id }; markSaved(p); return p; }
+  }
   if (d && d.savedHash != null && planContent(d) !== d.savedHash && layoutById(d.layoutId)) return d;   // work that was never saved
   const lay = (d && layoutById(d.layoutId)) || layoutById(localStorage.getItem('sb-seating-last') || '') || Layout.BUILTIN[0];
   return newPlan(lay);
