@@ -1467,7 +1467,7 @@ export const AF = {
   "Service": "Godsdiens",
   "e.g. Apostle service": "bv. Apostelgodsdiens",
   "Divine Service": "Godsdiens",
-  "Tap a seat or a station to fill it.": "Tik op 'n sitplek of 'n stasie om dit te vul.",
+  "{name} is on the roster.": "{name} is op die rooster.",
   "Floor plan": "Grondplan",
   "Serving station": "Bedieningstasie",
   "Zoom in": "Vergroot",

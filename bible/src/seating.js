@@ -260,7 +260,6 @@ function planCard() {
   const lay = currentLayout();
   const card = el('div', { class: 'card seating-plan' });
   card.append(el('div', { class: 'row line plan-tools' }, [
-    el('span', { class: 'muted small', text: view.section === 'layout' ? '' : t('Tap a seat or a station to fill it.') }),
     el('span', { class: 'row', style: 'margin:0;margin-left:auto' }, [
       el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom out'), text: '−', onclick: () => setZoom(view.zoom - 1) }),
       el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom in'), text: '+', onclick: () => setZoom(view.zoom + 1) }),
@@ -409,7 +408,7 @@ function seatSelect(seatId) {
     el('option', { value: '', text: t('(empty)'), selected: value ? null : '' }),
     ...labels.map(l => { const at = seatOf(l); return el('option', { value: l, text: l + (at && at !== seatId ? ' (' + t('seat {id}', { id: at }) + ')' : ''), selected: l === value ? '' : null }); }),
   ]);
-  if (value) sel.style.cssText = 'background:' + colorOf(value) + ';color:' + (Layout.dark(colorOf(value)) ? '#fff' : '#111');
+  if (value) sel.style.cssText = 'background-color:' + colorOf(value) + ';color:' + (Layout.dark(colorOf(value)) ? '#fff' : '#111');
   sel.addEventListener('change', () => assign(seatId, sel.value));
   return sel;
 }
@@ -521,7 +520,7 @@ function servesSelect(person, onPick) {
   if (!opts.some(o => o.color.toUpperCase() === cur)) opts.push({ color: person.color, name: t('Own colour') });
   const sel = el('select', { class: 'serves', 'aria-label': t('Serves in') },
     opts.map((o, i) => el('option', { value: String(i), text: o.name, selected: o.color.toUpperCase() === cur ? '' : null })));
-  const paint = c => { sel.style.cssText = 'background:' + c + ';color:' + (Layout.dark(c) ? '#fff' : '#111'); };
+  const paint = c => { sel.style.cssText = 'background-color:' + c + ';color:' + (Layout.dark(c) ? '#fff' : '#111'); };
   paint(person.color || '#FFFFFF');
   sel.addEventListener('change', () => { const o = opts[+sel.value]; paint(o.color); onPick(o.color); });
   return sel;
@@ -541,6 +540,7 @@ function secRoster(panel) {
     view.title = newRank.value;
     list.push({ id: uid(), rank: newRank.value.trim(), name: newName.value.trim(), color: '#FFFFFF' });
     await saveRoster(list); drawSection();
+    toast(t('{name} is on the roster.', { name: personLabel(list[list.length - 1]) || newName.value.trim() }));
     const again = $('#seat-new-name', box); if (again) again.focus();
   } }, [newRank, newName, el('button', { class: 'btn', type: 'submit', text: t('Add') })]));
 
