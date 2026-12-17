@@ -1468,6 +1468,7 @@ export const AF = {
   "e.g. Apostle service": "bv. Apostelgodsdiens",
   "Divine Service": "Godsdiens",
   "{name} is on the roster.": "{name} is op die rooster.",
+  "{name} moved from seat {from} to seat {to}.": "{name} is van sitplek {from} na sitplek {to} geskuif.",
   "Floor plan": "Grondplan",
   "Serving station": "Bedieningstasie",
   "Zoom in": "Vergroot",
