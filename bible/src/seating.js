@@ -218,7 +218,7 @@ export function render(container, route) {
   ]));
 
   /* --- the sections --- */
-  container.append(seg([['seats', 'Seats'], ['communion', 'Communion'], ['roster', 'Roster'], ['plans', 'Plans'], ['layout', 'Layout']],
+  container.append(seg([['roster', 'Roster'], ['seats', 'Seats'], ['communion', 'Communion'], ['plans', 'Plans'], ['layout', 'Layout']],
     view.section, v => { view.section = v; drawSection(); }, { block: true, label: t('Seating sections') }));
   const panel = el('div', { id: 'seating-section' });
   container.append(panel);
