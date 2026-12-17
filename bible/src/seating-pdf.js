@@ -100,10 +100,14 @@ const scope = { Layout, get jspdf() { return window.jspdf; } };
     var crows = [{ cells: ['Serves', 'Takes Cup', 'Takes Inner'], header: true }];
     (com.serves || []).forEach(function (s) { crows.push({ cells: [s.seat || '', s.text || '', ''], fills: [col(s.seat), '#fff', '#fff'] }); });
     (com.pairs || []).forEach(function (p) { crows.push({ cells: ['', p[0] || '', p[1] || ''], fills: ['#fff', col(p[0]), col(p[1])] }); });
-    while (crows.length < rows.length + 1) crows.push({ cells: ['', '', ''] });
+    var openers = (com.openers || []).filter(Boolean), orows = openers.map(function (n) { return { cells: [n], fills: [colorOf(n) || '#fff'] }; });
+    // the blank rows that line the communion table up with the seating table go under the last table of the column
+    var extra = openers.length ? orows.length + 1 : 0;
+    while (crows.length + extra < rows.length + 1) { if (openers.length) orows.push({ cells: [''] }); else crows.push({ cells: ['', '', ''] }); extra = openers.length ? orows.length + 1 : 0; }
     var c0 = Math.round(cW * 0.2), c1 = Math.round(cW * 0.47);
     var comTable = table(cX, tY, [c0, c1, cW - c0 - c1], crows, 'Communion');
     out.push(comTable.svg);
+    if (openers.length) { var opTable = table(cX, comTable.bottom, [cW], orows, 'Opens the Cups'); out.push(opTable.svg); comTable = opTable; }
 
     var nY = Math.max(seatTable.bottom, comTable.bottom) + 18;
     wrap(plan.note, 100).forEach(function (line, i) { out.push(text(MARGIN, nY + i * 15, line, 11)); });
