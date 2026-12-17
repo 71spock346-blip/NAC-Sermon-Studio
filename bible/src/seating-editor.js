@@ -206,6 +206,7 @@ const scope = { Layout };
   E.init = function (app) {
     App = app;
     var plan = $('#plan');
+    if (!plan) return;   // a step without the drawing (the names): nothing to drag
     plan.addEventListener('pointerdown', onDown);
     plan.addEventListener('pointermove', onMove);
     plan.addEventListener('pointerup', onUp);
