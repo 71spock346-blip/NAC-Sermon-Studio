@@ -1698,14 +1698,35 @@ div.f.alt-row .hint { font-weight: 400; }
 .seating-roster input.rank { width: 70px; flex: 0 0 70px; }
 .seating-roster input[type=text]:not(.rank), .seating-sections input[type=text] { flex: 1 1 120px; }
 .seating-plans li .btn { flex: 1 1 auto; justify-content: flex-start; text-align: left; }
-.swatches { display: inline-flex; gap: 4px; align-items: center; }
-.swatch { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line-strong); cursor: pointer; padding: 0; }
-.swatch.on { outline: 3px solid var(--accent); outline-offset: 1px; }
 #seating-print { display: none; }
-
-@media (max-width: 760px) {
-  .seating-roster input.rank { width: 62px; flex: 0 0 62px; }
-  .swatch { width: 32px; height: 32px; }
+/* The four steps (seating.js stepPage): numbered, big enough for a thumb, the one in hand filled in. */
+.seat-steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0; margin: 16px 0 10px; scroll-margin-top: 80px; }
+.seat-steps button { width: 100%; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.15; padding: 6px 4px; border: 1px solid var(--btn-line); border-radius: 12px; background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.seat-steps .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); font-size: 13px; }
+.seat-steps button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.seat-steps button.on .n { background: rgba(255, 255, 255, .25); }
+.step-intro { font-size: 15px; line-height: 1.45; margin: 0 0 10px; }
+.step-head { font-size: 16px; margin: 16px 0 4px; }
+.step-head:first-child { margin-top: 0; }
+.step-foot { margin-top: 14px; }
+.step-foot .btn { flex: 1 1 0; min-height: 50px; font-size: 16px; }
+.seat-savestate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; }
+.big-btn { min-height: 52px; font-size: 17px; padding-left: 28px; padding-right: 28px; }
+.seat-left { margin: 0 0 10px; line-height: 1.45; }
+.seat-left.done { color: var(--c-green, inherit); font-weight: 600; }
+.seat-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr; gap: 6px; }
+.seat-list label { display: flex; align-items: center; gap: 10px; }
+.seat-list .num { flex: 0 0 78px; font-weight: 700; }
+.seat-list select { flex: 1 1 auto; min-width: 0; }
+.seat-list select, .seat-add select, .seat-add input, .seating-roster select, .seating-roster input { min-height: 46px; font-size: 16px; }
+.seat-add select.rank, .seating-roster select.rank { flex: 0 0 92px; width: 92px; }
+.seat-add input { flex: 1 1 140px; }
+.seating-roster select.serves { flex: 1 1 140px; }
+.seating-roster li { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+details.seat-more { margin-top: 16px; }
+details.seat-more summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+@media (min-width: 760px) {
+  .seat-list { grid-template-columns: 1fr 1fr; column-gap: 18px; }
 }
 
 /* The sheet is the plan alone, on its own A4 page. */

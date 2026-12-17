@@ -33,15 +33,24 @@ import { PdfExport } from './seating-pdf.js';
 import * as SeatLink from './seatlink.js';
 
 const DRAFT_KEY = 'sb-seating-draft';
-const RANKS = ['Ap', 'Bi', 'DE', 'DEv', 'Sh', 'Ev', 'Pr.', 'Dn', 'De'];
+/* The titles on the roster a congregation is sent, as they are written there. A title kept from before that is not
+   one of these stays as it is (titleSelect shows it too), so no name on an older roster or plan changes by itself. */
+const TITLES = ['C.A.', 'D.A', 'A', 'Bi', 'D.R.', 'D.E.', 'Sh.', 'Ev.', 'Rec.', 'Pr.'];
 const DEFAULT_ROSTER = [
-  ['Ap', '', '#FFFFFF'], ['De', '', '#FFD966'], ['Pr.', 'Coskey', '#FFD966'], ['Pr.', 'Swart', '#FFD966'],
+  ['A', '', '#FFFFFF'], ['D.E.', '', '#FFD966'], ['Pr.', 'Coskey', '#FFD966'], ['Pr.', 'Swart', '#FFD966'],
   ['Pr.', 'Schlaphoff', '#A9D18E'], ['Pr.', 'Crerar', '#A9D18E'], ['Pr.', 'Liddle', '#A9D18E'],
   ['Pr.', 'Boniface', '#9DC3E6'], ['Pr.', 'Findlay', '#9DC3E6'], ['Pr.', 'Wentzel', '#9DC3E6'],
 ];
 const ZOOMS = [100, 150, 200, 300];
 
-let view = { section: 'seats', selected: null, zoom: 0 };
+/* The page is four steps, in this order, each with Back and Next: the names off the roster, the seats, the communion,
+   and the sheet (save, PDF, print, the link). The layout of the building is not a step: it is reached from the last
+   one, since it is drawn once for a congregation and not for each plan. The keys are the sections' old names. */
+const steps = () => shared
+  ? [['roster', t('Names')], ['seats', t('Seats')], ['communion', t('Communion')], ['plans', t('Print and share')]]
+  : [['roster', t('Names')], ['seats', t('Seats')], ['communion', t('Communion')], ['plans', t('Save and share')]];
+
+let view = { section: 'roster', selected: null, zoom: 0, title: 'Pr.' };
 let draft = null;
 let box = null;            // the tab's container, so a redraw can be asked for from anywhere
 let shared = null;         // the page a seating link opens (openShared): {layout, roster, changed, newPlan, status}
@@ -188,56 +197,110 @@ export function render(container, route) {
     el('label', { class: 'f', text: t('Date') }, [dateIn]),
     el('label', { class: 'f', text: t('Service') }, [serviceIn]),
   ]));
-
-  /* --- the plan --- */
-  const planCard = el('div', { class: 'card seating-plan' });
-  const zoomOut = el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom out'), text: '−', onclick: () => setZoom(view.zoom - 1) });
-  const zoomIn = el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom in'), text: '+', onclick: () => setZoom(view.zoom + 1) });
-  planCard.append(el('div', { class: 'row line plan-tools' }, [
-    el('span', { class: 'muted small', text: t('Tap a seat or a station to fill it.') }),
-    el('span', { class: 'row', style: 'margin:0;margin-left:auto' }, [zoomOut, zoomIn]),
-  ]));
-  const planWrap = el('div', { class: 'plan-wrap' }, [el('div', { id: 'plan', 'aria-label': t('Floor plan') })]);
-  planWrap.addEventListener('click', onPlanClick);
-  planWrap.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.hit')) { e.preventDefault(); onPlanClick(e); } });
-  planCard.append(planWrap);
-  const legend = el('div', { class: 'legend' });
-  for (const s of currentLayout().sections || []) legend.append(el('span', { style: '--sw:' + s.color, text: s.name }));
-  legend.append(el('span', { class: 'hatch', text: t('Serving station') }));
-  planCard.append(legend);
-  container.append(planCard);
-
-  /* --- what to do with it --- */
-  const saveBtn = el('button', { class: 'btn', type: 'button', id: 'seating-save', text: t('Save plan'), onclick: () => savePlan(false) });
-  const pdfBtn = el('button', { class: 'btn ghost', type: 'button', text: t('Save PDF'), onclick: () => makePdf(false) });
-  const actions = [saveBtn, pdfBtn];
-  if (PdfExport.canShareFiles()) actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Share PDF'), onclick: () => makePdf(true) }));
-  actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Print'), onclick: printSheet }));
-  container.append(el('div', { class: 'row' }, actions));
   if (isLinkPlan()) container.append(el('div', { class: 'fill-box on' }, [
     el('p', { text: t('This plan is on your seating link: it is saved as you change it, and what others change on the link comes in here.') }),
     el('button', { class: 'btn small ghost', type: 'button', text: t('The seating link'), onclick: () => SeatLink.linkSheet({ openRowId: draft.savedId, title: planTitle, redraw }) }),
   ]));
 
-  /* --- the sections --- */
-  container.append(seg([['roster', 'Roster'], ['seats', 'Seats'], ['communion', 'Communion'], ['plans', 'Plans'], ['layout', 'Layout']],
-    view.section, v => { view.section = v; drawSection(); }, { block: true, label: t('Seating sections') }));
-  const panel = el('div', { id: 'seating-section' });
-  container.append(panel);
+  if (!['roster', 'seats', 'communion', 'plans', 'layout'].includes(view.section)) view.section = 'roster';
+  stepPage(container);
+  Editor.init(App);
+}
 
+/**
+ * What both pages have below the service: the steps, a line on what to do in this one, the plan of the building
+ * where the step needs it, the step itself, and Back and Next.
+ */
+function stepPage(container) {
+  const list = steps();
+  if (view.section === 'layout') {
+    container.append(el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: '← ' + t('Back to Save and share'), onclick: () => goStep('plans') })]));
+  } else {
+    const bar = el('ol', { class: 'seat-steps', 'aria-label': t('Steps') });
+    list.forEach(([v, label], i) => bar.append(el('li', {}, [el('button', {
+      type: 'button', class: v === view.section ? 'on' : '', 'aria-current': v === view.section ? 'step' : null, onclick: () => goStep(v),
+    }, [el('span', { class: 'n', text: String(i + 1) }), el('span', { text: label })])])));
+    container.append(bar);
+  }
+  container.append(el('p', { class: 'step-intro', text: stepIntro() }));
+  if (view.section !== 'roster') container.append(planCard());
+  container.append(el('div', { id: 'seating-section' }));
+  const i = list.findIndex(s => s[0] === view.section);
+  if (i >= 0) {
+    const foot = el('div', { class: 'row step-foot' });
+    if (i > 0) foot.append(el('button', { class: 'btn ghost', type: 'button', text: '← ' + t('Back'), onclick: () => goStep(list[i - 1][0]) }));
+    if (i < list.length - 1) foot.append(el('button', { class: 'btn', type: 'button', text: t('Next: {step}', { step: list[i + 1][1] }) + ' →', onclick: () => goStep(list[i + 1][0]) }));
+    container.append(foot);
+    if (!shared && view.section !== 'plans') container.append(saveStateLine());
+  } else if (view.section === 'layout') {
+    container.append(el('div', { class: 'row step-foot' }, [el('button', { class: 'btn ghost', type: 'button', text: '← ' + t('Back to Save and share'), onclick: () => goStep('plans') })]));
+  }
   drawPlan();
   drawSection();
-  refreshSaveState();
-  Editor.init(App);
+}
+
+function stepIntro() {
+  switch (view.section) {
+    case 'roster': return t('Type in the names from the roster you were sent: choose the title, type the surname and tap Add.');
+    case 'seats': return t('Tap a seat on the picture, or choose a name next to each seat number below.');
+    case 'communion': return t('Tap a striped box on the picture to choose who stands there. Below, fill in who serves which part and who takes the cups.');
+    case 'plans': return shared ? t('Your changes are already saved on the link. Make the PDF, share it or print it here.') : t('Save the plan, then make the PDF or print it. You can also send it to others with a link.');
+    default: return t('This is where the church building is drawn. You only need it for a new congregation, or when the building changes.');
+  }
+}
+
+function goStep(v) {
+  if (v !== 'layout' && Editor.active) Editor.setActive(false);
+  view.section = v; view.selected = null;
+  if (shared) render(box); else redraw();
+  const top = $('.seat-steps', box) || $('#seating-section', box);
+  if (top && top.scrollIntoView) top.scrollIntoView({ block: 'start' });
+}
+
+/** The plan of the building, to tap seats and stations on. */
+function planCard() {
+  const lay = currentLayout();
+  const card = el('div', { class: 'card seating-plan' });
+  card.append(el('div', { class: 'row line plan-tools' }, [
+    el('span', { class: 'row', style: 'margin:0;margin-left:auto' }, [
+      el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom out'), text: '−', onclick: () => setZoom(view.zoom - 1) }),
+      el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom in'), text: '+', onclick: () => setZoom(view.zoom + 1) }),
+    ]),
+  ]));
+  const planWrap = el('div', { class: 'plan-wrap' }, [el('div', { id: 'plan', 'aria-label': t('Floor plan') })]);
+  planWrap.addEventListener('click', onPlanClick);
+  planWrap.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.hit')) { e.preventDefault(); onPlanClick(e); } });
+  card.append(planWrap);
+  const legend = el('div', { class: 'legend' });
+  for (const s of lay.sections || []) legend.append(el('span', { style: '--sw:' + s.color, text: s.name }));
+  legend.append(el('span', { class: 'hatch', text: t('Serving station') }));
+  card.append(legend);
+  return card;
 }
 
 function setZoom(i) {
   view.zoom = Math.max(0, Math.min(ZOOMS.length - 1, i));
   drawPlan();
 }
+
+/* Whether the plan in hand is saved, in words, with a way to save it from any step. */
+function saveStateLine() {
+  const p = el('p', { class: 'muted small seat-savestate', 'aria-live': 'polite' });
+  fillSaveState(p);
+  return p;
+}
+function fillSaveState(p) {
+  clear(p);
+  if (shared || !draft) return;
+  if (isLinkPlan()) { p.append(t('Saved as you change it, and on your seating link.')); return; }
+  if (isDirty() || !draft.savedId) {
+    /* in the last step the big Save plan button stands right above this line, so no second one */
+    p.append(t('Not saved yet.'));
+    if (view.section !== 'plans') p.append(' ', el('button', { class: 'btn ghost small', type: 'button', text: t('Save plan'), onclick: () => savePlan(false) }));
+  } else p.append(t('Saved.'));
+}
 function refreshSaveState() {
-  const b = $('#seating-save', box);
-  if (b) b.textContent = isDirty() ? t('Save plan') + ' •' : t('Save plan');
+  if (box) for (const p of $$('.seat-savestate', box)) fillSaveState(p);
 }
 
 async function switchLayout(id) {
@@ -263,12 +326,6 @@ function assign(seatId, name) {
   }
   saveDraft(); drawPlan(); drawSection(); refreshSaveState();
 }
-function swapSeats(a, b) {
-  const va = draft.seats[a], vb = draft.seats[b];
-  if (vb) draft.seats[a] = vb; else delete draft.seats[a];
-  if (va) draft.seats[b] = va; else delete draft.seats[b];
-  saveDraft(); toast(t('Seats {a} and {b} swapped.', { a, b }));
-}
 function setStation(key, value) {
   const i = key.lastIndexOf('-'), g = key.slice(0, i), idx = parseInt(key.slice(i + 1), 10);
   draft.stations[g] = draft.stations[g] || [];
@@ -281,9 +338,6 @@ function onPlanClick(e) {
   const seat = e.target.closest('[data-seat]'), station = e.target.closest('[data-station]');
   if (seat) {
     const id = seat.getAttribute('data-seat');
-    if (view.selected && view.selected.type === 'seat' && view.selected.id !== id) {
-      swapSeats(view.selected.id, id); view.selected = null; drawPlan(); drawSection(); refreshSaveState(); return;
-    }
     view.selected = { type: 'seat', id };
     drawPlan();
     seatSheet(id);
@@ -297,7 +351,7 @@ function onPlanClick(e) {
 function seatSheet(id) {
   const s = sheet(t('Seat {id}', { id }), { onclose: () => { view.selected = null; drawPlan(); } });
   const name = draft.seats[id] || '';
-  s.body.append(el('p', { class: 'muted', text: name ? name : t('Empty') }));
+  s.body.append(el('p', { class: 'muted', text: name ? t('In this seat now: {name}', { name }) : t('This seat is empty. Tap a name to put them here.') }));
   const chips = el('div', { class: 'row chips' });
   for (const person of roster()) {
     const label = personLabel(person);
@@ -306,17 +360,17 @@ function seatSheet(id) {
     chips.append(el('button', {
       class: 'chip seat-chip' + (where === id ? ' on' : ''), type: 'button',
       style: 'background:' + (person.color || '#fff') + ';color:' + (Layout.dark(person.color) ? '#fff' : '#111'),
-      text: label + (where && where !== id ? ' (' + where + ')' : ''),
+      text: label + (where && where !== id ? ' (' + t('seat {id}', { id: where }) + ')' : ''),
       onclick: () => { assign(id, label); s.close(); },
     }));
   }
+  if (!chips.childNodes.length) s.body.append(el('p', { text: t('There are no names on the roster yet. Add them in step 1, or type a name here.') }));
   s.body.append(chips);
   const typed = el('input', { type: 'text', placeholder: t('Or type a name…'), 'aria-label': t('Name for this seat') });
   s.body.append(el('form', { class: 'row line', onsubmit: e => { e.preventDefault(); if (typed.value.trim()) { assign(id, typed.value); s.close(); } } },
     [typed, el('button', { class: 'btn', type: 'submit', text: t('Put in seat') })]));
-  s.body.append(el('div', { class: 'row' }, [
-    el('button', { class: 'btn ghost', type: 'button', text: t('Clear seat'), onclick: () => { assign(id, ''); s.close(); } }),
-    el('span', { class: 'muted small', text: t('Tap another seat on the plan to swap the two.') }),
+  if (name) s.body.append(el('div', { class: 'row' }, [
+    el('button', { class: 'btn ghost', type: 'button', text: t('Empty this seat'), onclick: () => { assign(id, ''); s.close(); } }),
   ]));
 }
 
@@ -326,18 +380,19 @@ function stationSheet(key) {
   const s = sheet(t('Serving station'), { onclose: () => { view.selected = null; drawPlan(); } });
   const val = (draft.stations[g] || [])[idx] || '';
   s.body.append(el('p', { class: 'muted', text: (group ? group.label : g) + ' · ' + t('position {n}', { n: idx + 1 }) }));
+  s.body.append(el('p', { text: t('Who stands here? Tap their seat number.') }));
   const chips = el('div', { class: 'row chips' });
   for (const sid of Layout.seatIds(currentLayout())) {
     const occ = draft.seats[sid];
     chips.append(el('button', {
       class: 'chip seat-chip num' + (val === sid ? ' on' : ''), type: 'button',
       style: occ ? 'background:' + colorOf(occ) + ';color:' + (Layout.dark(colorOf(occ)) ? '#fff' : '#111') : '',
-      text: sid, title: occ || t('Seat {id}', { id: sid }),
+      text: occ ? sid + ' · ' + occ : sid, title: occ || t('Seat {id}', { id: sid }),
       onclick: () => { setStation(key, sid); s.close(); },
     }));
   }
   s.body.append(chips);
-  s.body.append(el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: t('Clear station'), onclick: () => { setStation(key, ''); s.close(); } })]));
+  if (val) s.body.append(el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: t('Clear station'), onclick: () => { setStation(key, ''); s.close(); } })]));
 }
 
 /* ------------------------------------------------------------- sections */
@@ -346,7 +401,7 @@ function drawSection() {
   const panel = $('#seating-section', box);
   if (!panel) return;
   clear(panel);
-  ({ seats: secSeats, communion: secCommunion, roster: secRoster, plans: secPlans, layout: secLayout })[view.section](panel);
+  ({ seats: secSeats, communion: secCommunion, roster: secRoster, plans: shared ? secFinishShared : secPlans, layout: secLayout })[view.section](panel);
 }
 
 function seatSelect(seatId) {
@@ -354,28 +409,33 @@ function seatSelect(seatId) {
   const labels = roster().map(personLabel).filter(Boolean);
   if (value && !labels.includes(value)) labels.unshift(value);
   const sel = el('select', { 'aria-label': t('Seat {id}', { id: seatId }) }, [
-    el('option', { value: '', text: '—', selected: value ? null : '' }),
-    ...labels.map(l => el('option', { value: l, text: l, selected: l === value ? '' : null })),
+    el('option', { value: '', text: t('(empty)'), selected: value ? null : '' }),
+    ...labels.map(l => { const at = seatOf(l); return el('option', { value: l, text: l + (at && at !== seatId ? ' (' + t('seat {id}', { id: at }) + ')' : ''), selected: l === value ? '' : null }); }),
   ]);
-  if (value) sel.style.cssText = 'background:' + colorOf(value) + ';color:' + (Layout.dark(colorOf(value)) ? '#fff' : '#111');
+  if (value) sel.style.cssText = 'background-color:' + colorOf(value) + ';color:' + (Layout.dark(colorOf(value)) ? '#fff' : '#111');
   sel.addEventListener('change', () => assign(seatId, sel.value));
   return sel;
 }
 
 function secSeats(panel) {
-  const ids = Layout.seatIds(currentLayout()), half = Math.ceil(ids.length / 2);
-  const body = el('tbody');
-  for (let i = 0; i < half; i++) {
-    const a = ids[i], b = ids[i + half];
-    body.append(el('tr', {}, [
-      el('td', { class: 'num', text: a }), el('td', {}, [seatSelect(a)]),
-      el('td', { class: 'num', text: b || '' }), el('td', {}, b ? [seatSelect(b)] : []),
-    ]));
+  const card = el('div', { class: 'card' });
+  const names = roster().map(personLabel).filter(Boolean);
+  const placed = new Set(Object.values(draft.seats));
+  const left = names.filter(n => !placed.has(n));
+  if (!names.length) {
+    card.append(el('p', { text: t('There are no names on the roster yet.') }),
+      el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: '← ' + t('Add the names'), onclick: () => goStep('roster') })]));
+  } else if (left.length) {
+    card.append(el('p', { class: 'seat-left' }, [el('b', { text: t('Not in a seat yet ({n}):', { n: left.length }) }), ' ' + left.join(', ')]));
+  } else {
+    card.append(el('p', { class: 'seat-left done', text: t('Everyone on the roster has a seat.') }));
   }
-  panel.append(el('div', { class: 'card' }, [el('table', { class: 'grid seating-grid' }, [
-    el('thead', {}, [el('tr', {}, [el('th', { text: '#' }), el('th', { text: t('Minister') }), el('th', { text: '#' }), el('th', { text: t('Minister') })])]),
-    body,
-  ])]));
+  const ul = el('ul', { class: 'seat-list' });
+  for (const id of Layout.seatIds(currentLayout())) {
+    ul.append(el('li', {}, [el('label', {}, [el('span', { class: 'num', text: t('Seat {id}', { id }) }), seatSelect(id)])]));
+  }
+  card.append(ul);
+  panel.append(card);
 }
 
 function numSelect(value, onchange, label) {
@@ -401,21 +461,27 @@ function secCommunion(panel) {
   const serves = el('tbody');
   com.serves.forEach((s, i) => serves.append(el('tr', {}, [
     el('td', {}, [numSelect(s.seat, v => { s.seat = v; }, t('Serving seat'))]),
-    el('td', {}, [el('input', { type: 'text', value: s.text || '', 'aria-label': t('What this seat serves'), onchange: e => { s.text = e.target.value; saveDraft(); refreshSaveState(); } })]),
-    el('td', {}, [el('button', { class: 'icon', type: 'button', title: t('Remove row'), text: '×', onclick: () => { com.serves.splice(i, 1); saveDraft(); drawSection(); refreshSaveState(); } })]),
+    el('td', {}, [el('input', { type: 'text', value: s.text || '', placeholder: t('e.g. Choir side'), 'aria-label': t('What this seat serves'), onchange: e => { s.text = e.target.value; saveDraft(); refreshSaveState(); } })]),
+    el('td', {}, [el('button', { class: 'icon', type: 'button', title: t('Remove row'), 'aria-label': t('Remove row'), text: '×', onclick: () => { com.serves.splice(i, 1); saveDraft(); drawSection(); refreshSaveState(); } })]),
   ])));
   const pairs = el('tbody');
   com.pairs.forEach((p, i) => pairs.append(el('tr', {}, [
     el('td', {}, [numSelect(p[0], v => { p[0] = v; }, t('Takes the cup'))]),
     el('td', {}, [numSelect(p[1], v => { p[1] = v; }, t('Takes the inner cup'))]),
-    el('td', {}, [el('button', { class: 'icon', type: 'button', title: t('Remove row'), text: '×', onclick: () => { com.pairs.splice(i, 1); saveDraft(); drawSection(); refreshSaveState(); } })]),
+    el('td', {}, [el('button', { class: 'icon', type: 'button', title: t('Remove row'), 'aria-label': t('Remove row'), text: '×', onclick: () => { com.pairs.splice(i, 1); saveDraft(); drawSection(); refreshSaveState(); } })]),
   ])));
   const card = el('div', { class: 'card' }, [
-    el('table', { class: 'grid seating-grid' }, [el('thead', {}, [el('tr', {}, [el('th', { text: t('Seat') }), el('th', { text: t('Serves') }), el('th', {})])]), serves]),
-    el('div', { class: 'row' }, [el('button', { class: 'btn ghost small', type: 'button', text: t('Add a serving row'), onclick: () => { com.serves.push({ seat: '', text: '' }); saveDraft(); drawSection(); } })]),
-    el('table', { class: 'grid seating-grid', style: 'margin-top:10px' }, [el('thead', {}, [el('tr', {}, [el('th', { text: t('Takes the cup') }), el('th', { text: t('Takes the inner cup') }), el('th', {})])]), pairs]),
-    el('div', { class: 'row' }, [el('button', { class: 'btn ghost small', type: 'button', text: t('Add a cup pair'), onclick: () => { com.pairs.push(['', '']); saveDraft(); drawSection(); } })]),
+    el('h3', { class: 'step-head', text: t('Who serves which part') }),
+    el('p', { class: 'muted small', text: t('Choose the seat number of the minister, then type the part they serve.') }),
+    com.serves.length ? el('table', { class: 'grid seating-grid' }, [el('thead', {}, [el('tr', {}, [el('th', { text: t('Seat') }), el('th', { text: t('Serves') }), el('th', {})])]), serves]) : '',
+    el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: '+ ' + t('Add a serving row'), onclick: () => { com.serves.push({ seat: '', text: '' }); saveDraft(); drawSection(); } })]),
+    el('h3', { class: 'step-head', text: t('Who takes the cups') }),
+    el('p', { class: 'muted small', text: t('Each row is a pair: the seat number of the one who takes the cup, and of the one who takes the inner cup.') }),
+    com.pairs.length ? el('table', { class: 'grid seating-grid' }, [el('thead', {}, [el('tr', {}, [el('th', { text: t('Takes the cup') }), el('th', { text: t('Takes the inner cup') }), el('th', {})])]), pairs]) : '',
+    el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: '+ ' + t('Add a cup pair'), onclick: () => { com.pairs.push(['', '']); saveDraft(); drawSection(); } })]),
   ]);
+  /* How many stations and cups there are is the same nearly every Sunday, so it is folded away. */
+  const more = el('details', { class: 'seat-more' }, [el('summary', { text: t('Change how many serving stations and cups there are') })]);
   const stations = el('div', { class: 'row' });
   for (const g of currentLayout().stationGroups || []) {
     const arr = draft.stations[g.id] = draft.stations[g.id] || [];
@@ -424,7 +490,7 @@ function secCommunion(panel) {
       view.selected = null; saveDraft(); drawPlan(); drawSection(); refreshSaveState();
     }));
   }
-  card.append(el('h3', { class: 'eyebrow', style: 'margin-top:14px', text: t('Serving stations on the plan') }), stations,
+  more.append(el('h3', { class: 'eyebrow', style: 'margin-top:8px', text: t('Serving stations on the plan') }), stations,
     el('div', { class: 'row' }, [el('button', { class: 'btn ghost small', type: 'button', text: t('Put the stations back as they usually are'), onclick: () => { draft.stations = Layout.defaultStations(currentLayout()); saveDraft(); drawPlan(); drawSection(); refreshSaveState(); } })]));
   const cups = el('div', { class: 'row' });
   draft.cups = draft.cups || { left: 0, right: 0 };
@@ -434,50 +500,78 @@ function secCommunion(panel) {
       saveDraft(); drawPlan(); drawSection(); refreshSaveState();
     }));
   }
-  card.append(el('h3', { class: 'eyebrow', style: 'margin-top:14px', text: t('Cups on the altar') }), cups);
+  more.append(el('h3', { class: 'eyebrow', style: 'margin-top:14px', text: t('Cups on the altar') }), cups);
+  if (view.moreOpen) more.open = true;
+  more.addEventListener('toggle', () => { view.moreOpen = more.open; });
+  card.append(more);
   panel.append(card);
+}
+
+/** The title of a minister, from the roster's list; a title from before that is not on it is kept and shown too. */
+function titleSelect(value, label) {
+  const opts = [...TITLES];
+  if (value && !opts.includes(value)) opts.unshift(value);
+  return el('select', { class: 'rank', 'aria-label': label }, [
+    el('option', { value: '', text: t('Title'), selected: value ? null : '' }),
+    ...opts.map(o => el('option', { value: o, text: o, selected: o === value ? '' : null })),
+  ]);
+}
+
+/** Which part of the church a minister serves: it gives him that part's colour on the plan and the sheet. */
+function servesSelect(person, onPick) {
+  const cur = (person.color || '#FFFFFF').toUpperCase();
+  const opts = [{ color: '#FFFFFF', name: t('No colour') }, ...(currentLayout().sections || [])].map(s => ({ color: s.color, name: s.name }));
+  if (!opts.some(o => o.color.toUpperCase() === cur)) opts.push({ color: person.color, name: t('Own colour') });
+  const sel = el('select', { class: 'serves', 'aria-label': t('Serves in') },
+    opts.map((o, i) => el('option', { value: String(i), text: o.name, selected: o.color.toUpperCase() === cur ? '' : null })));
+  const paint = c => { sel.style.cssText = 'background-color:' + c + ';color:' + (Layout.dark(c) ? '#fff' : '#111'); };
+  paint(person.color || '#FFFFFF');
+  sel.addEventListener('change', () => { const o = opts[+sel.value]; paint(o.color); onPick(o.color); });
+  return sel;
 }
 
 function secRoster(panel) {
   const list = roster();
   const card = el('div', { class: 'card' });
-  card.append(el('p', { class: 'muted small', text: t('Give each minister the colour of the section they serve. The colour follows them to their seat, to the station that carries their seat number, and onto the sheet.') }));
+
+  /* --- add a name: the title stays as it was, so a list of priests is typed one surname after another --- */
+  const newRank = titleSelect(view.title, t('Title'));
+  const newName = el('input', { type: 'text', id: 'seat-new-name', placeholder: t('Surname'), 'aria-label': t('Surname'), autocomplete: 'off', autocapitalize: 'words' });
+  card.append(el('h3', { class: 'step-head', text: t('Add a name') }));
+  card.append(el('form', { class: 'row line seat-add', onsubmit: async e => {
+    e.preventDefault();
+    if (!newRank.value.trim() && !newName.value.trim()) { newName.focus(); return; }
+    view.title = newRank.value;
+    list.push({ id: uid(), rank: newRank.value.trim(), name: newName.value.trim(), color: '#FFFFFF' });
+    await saveRoster(list); drawSection();
+    toast(t('{name} is on the roster.', { name: personLabel(list[list.length - 1]) || newName.value.trim() }));
+    const again = $('#seat-new-name', box); if (again) again.focus();
+  } }, [newRank, newName, el('button', { class: 'btn', type: 'submit', text: t('Add') })]));
+
+  /* --- the names on it --- */
+  card.append(el('h3', { class: 'step-head', text: t('On the roster ({n})', { n: list.length }) }));
+  if (!list.length) card.append(el('p', { class: 'muted', text: t('No names yet.') }));
   const ul = el('ul', { class: 'seating-roster' });
   list.forEach((person, i) => {
-    const rank = el('input', { type: 'text', class: 'rank', list: 'seating-ranks', value: person.rank || '', placeholder: t('Rank'), 'aria-label': t('Rank') });
+    const rank = titleSelect(person.rank || '', t('Title'));
     const name = el('input', { type: 'text', value: person.name || '', placeholder: t('Surname'), 'aria-label': t('Surname') });
     const update = async () => {
       const was = personLabel(person);
       person.rank = rank.value.trim(); person.name = name.value.trim();
       const now = personLabel(person), seat = was && seatOf(was);
       if (seat && now !== was) { draft.seats[seat] = now; saveDraft(); }
-      await saveRoster(list); drawPlan(); drawSection();
+      await saveRoster(list); drawPlan();
     };
     rank.addEventListener('change', update); name.addEventListener('change', update);
-    const swatches = el('span', { class: 'swatches' });
-    for (const s of [{ name: t('None'), color: '#FFFFFF' }, ...(currentLayout().sections || [])]) {
-      swatches.append(el('button', {
-        class: 'swatch' + ((person.color || '#FFFFFF').toUpperCase() === s.color.toUpperCase() ? ' on' : ''),
-        type: 'button', style: 'background:' + s.color, title: s.name, 'aria-label': s.name,
-        onclick: async () => { person.color = s.color; await saveRoster(list); drawPlan(); drawSection(); },
-      }));
-    }
-    const custom = el('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(person.color || '') ? person.color : '#ffffff', 'aria-label': t('Another colour') });
-    custom.addEventListener('change', async () => { person.color = custom.value; await saveRoster(list); drawPlan(); drawSection(); });
-    swatches.append(custom);
-    ul.append(el('li', {}, [rank, name, swatches,
-      el('button', { class: 'icon', type: 'button', title: t('Take off the roster'), text: '×', onclick: async () => { list.splice(i, 1); await saveRoster(list); drawPlan(); drawSection(); } })]));
+    const serves = servesSelect(person, async c => { person.color = c; await saveRoster(list); drawPlan(); });
+    ul.append(el('li', {}, [rank, name, serves,
+      el('button', { class: 'icon', type: 'button', title: t('Take off the roster'), 'aria-label': t('Take off the roster'), text: '×', onclick: async () => {
+        if (!(await confirmBox(t('Take {name} off the roster?', { name: personLabel(person) || t('this name') }), t('Take off')))) return;
+        list.splice(i, 1); await saveRoster(list); drawPlan(); drawSection();
+      } })]));
   });
   card.append(ul);
-  const newRank = el('input', { type: 'text', class: 'rank', list: 'seating-ranks', placeholder: t('Rank'), 'aria-label': t('Rank') });
-  const newName = el('input', { type: 'text', placeholder: t('Surname'), 'aria-label': t('Surname') });
-  card.append(el('form', { class: 'row line', onsubmit: async e => {
-    e.preventDefault();
-    if (!newRank.value.trim() && !newName.value.trim()) return;
-    list.push({ id: uid(), rank: newRank.value.trim(), name: newName.value.trim(), color: '#FFFFFF' });
-    await saveRoster(list); drawSection();
-  } }, [newRank, newName, el('button', { class: 'btn', type: 'submit', text: t('Add') })]));
-  card.append(el('datalist', { id: 'seating-ranks' }, RANKS.map(r => el('option', { value: r }))));
+  if (list.length) card.append(el('p', { class: 'muted small', text: t('The colour shows which part of the church each minister serves. It follows them to their seat and onto the sheet.') }));
   panel.append(card);
 }
 
@@ -502,17 +596,23 @@ async function savePlan(asNew) {
   toast(t('Plan saved.'));
 }
 
+/** Save, PDF, share and print, in the order they are usually done. */
+function sheetButtons() {
+  const row = [el('button', { class: 'btn ghost', type: 'button', text: t('Save PDF'), onclick: () => makePdf(false) })];
+  if (PdfExport.canShareFiles()) row.push(el('button', { class: 'btn ghost', type: 'button', text: t('Share PDF'), onclick: () => makePdf(true) }));
+  row.push(el('button', { class: 'btn ghost', type: 'button', text: t('Print'), onclick: printSheet }));
+  return el('div', { class: 'row' }, row);
+}
+
 function secPlans(panel) {
   const card = el('div', { class: 'card' });
-  card.append(el('p', { class: 'muted small', text: t('A plan is kept only once you save it, and saved plans are on every device you sync with.') }));
-  card.append(el('div', { class: 'row' }, [
-    el('button', { class: 'btn', type: 'button', text: t('Save as a new plan'), onclick: () => savePlan(true) }),
-    el('button', { class: 'btn ghost', type: 'button', text: t('Start an empty plan'), onclick: async () => {
-      if (isDirty() && !(await confirmBox(t('This plan has changes that are not saved. Start an empty one and lose them?'), t('Start empty')))) return;
-      draft = newPlan(currentLayout()); view.selected = null; saveDraft(); redraw();
-    } }),
-  ]));
-  card.append(el('h3', { class: 'eyebrow', style: 'margin-top:14px', text: t('Share with a link') }));
+  card.append(el('h3', { class: 'step-head', text: t('Save this plan') }));
+  if (!isLinkPlan()) card.append(el('div', { class: 'row' }, [el('button', { class: 'btn big-btn', type: 'button', text: t('Save plan'), onclick: () => savePlan(false) })]));
+  card.append(saveStateLine());
+  card.append(el('h3', { class: 'step-head', text: t('The sheet') }));
+  card.append(sheetButtons());
+
+  card.append(el('h3', { class: 'step-head', text: t('Share with a link') }));
   if (SeatLink.linkOn()) {
     const on = rows('plan').find(r => r.id === SeatLink.linkRowId());
     card.append(el('p', { class: 'muted small', text: on ? t('Your seating link shows "{name}".', { name: planTitle(on) }) : t('Your seating link is on.') }));
@@ -524,27 +624,51 @@ function secPlans(panel) {
       title: planTitle, redraw,
     }) })]));
   }
+
   const saved = rows('plan').filter(r => r.plan).sort((a, b) => (b.plan.date || '').localeCompare(a.plan.date || ''));
-  card.append(el('h3', { class: 'eyebrow', style: 'margin-top:14px', text: t('Saved plans') }));
+  card.append(el('h3', { class: 'step-head', text: t('Saved plans') }));
+  card.append(el('p', { class: 'muted small', text: t('Tap a plan to open it. Saved plans are on every device you sync with.') }));
   if (!saved.length) card.append(el('p', { class: 'muted', text: t('No plans saved yet.') }));
   const ul = el('ul', { class: 'seating-plans' });
   for (const row of saved) {
     ul.append(el('li', {}, [
       el('button', { class: 'btn ghost small', type: 'button', text: planTitle(row) + (row.id === SeatLink.linkRowId() ? ' · ' + t('on the link') : ''), onclick: async () => {
         if (isDirty() && !(await confirmBox(t('This plan has changes that are not saved. Open "{name}" and lose them?', { name: planTitle(row) }), t('Open')))) return;
-        openPlan(row); redraw(); toast(t('Opened {name}.', { name: planTitle(row) }));
+        openPlan(row); view.section = 'seats'; redraw(); toast(t('Opened {name}.', { name: planTitle(row) }));
       } }),
-      el('button', { class: 'icon', type: 'button', title: t('Delete this saved plan'), text: '×', onclick: async () => {
+      el('button', { class: 'icon', type: 'button', title: t('Delete this saved plan'), 'aria-label': t('Delete this saved plan'), text: '×', onclick: async () => {
         const onLink = row.id === SeatLink.linkRowId();
         if (!(await confirmBox(onLink ? t('"{name}" is on your seating link. Delete it and stop the link?', { name: planTitle(row) }) : t('Delete the saved plan "{name}"?', { name: planTitle(row) }), t('Delete'), true))) return;
         if (onLink) { try { await SeatLink.stopLink(); } catch (e) { toast(t('The link could not be stopped: {error}', { error: e.message || e }), true); return; } }
         await deleteSeating(row.id);
         if (draft.savedId === row.id) draft.savedId = null;
-        drawSection(); toast(t('Saved plan deleted.'));
+        drawSection(); refreshSaveState(); toast(t('Saved plan deleted.'));
       } }),
     ]));
   }
   card.append(ul);
+  card.append(el('div', { class: 'row' }, [
+    el('button', { class: 'btn ghost', type: 'button', text: t('Start an empty plan'), onclick: async () => {
+      if (isDirty() && !(await confirmBox(t('This plan has changes that are not saved. Start an empty one and lose them?'), t('Start empty')))) return;
+      draft = newPlan(currentLayout()); view.selected = null; view.section = 'roster'; saveDraft(); redraw();
+    } }),
+    el('button', { class: 'btn ghost', type: 'button', text: t('Save as a new plan'), onclick: () => savePlan(true) }),
+  ]));
+
+  card.append(el('h3', { class: 'step-head', text: t('The church building') }));
+  card.append(el('p', { class: 'muted small', text: t('The drawing of the building is set up once for each congregation. You only need to change it for a new congregation, or when the building changes.') }));
+  card.append(el('div', { class: 'row' }, [el('button', { class: 'btn ghost small', type: 'button', text: t('Change the drawing of the building'), onclick: () => goStep('layout') })]));
+  panel.append(card);
+}
+
+/** The last step on the link's page: the sheet, and a new plan in place of this one. */
+function secFinishShared(panel) {
+  const card = el('div', { class: 'card' });
+  card.append(el('h3', { class: 'step-head', text: t('The sheet') }));
+  card.append(sheetButtons());
+  card.append(el('h3', { class: 'step-head', text: t('Another service') }));
+  card.append(el('p', { class: 'muted small', text: t('Start a new, empty plan on this link for the next service. The plan here now stays with the minister.') }));
+  card.append(el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: t('Start a new plan'), onclick: startSharedPlan })]));
   panel.append(card);
 }
 
@@ -734,35 +858,9 @@ function renderShared(container) {
     el('label', { class: 'f', text: t('Date') }, [dateIn]),
     el('label', { class: 'f', text: t('Service') }, [serviceIn]),
   ]));
-  const planCard = el('div', { class: 'card seating-plan' });
-  planCard.append(el('div', { class: 'row line plan-tools' }, [
-    el('span', { class: 'muted small', text: t('Tap a seat or a station to fill it.') }),
-    el('span', { class: 'row', style: 'margin:0;margin-left:auto' }, [
-      el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom out'), text: '−', onclick: () => setZoom(view.zoom - 1) }),
-      el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom in'), text: '+', onclick: () => setZoom(view.zoom + 1) }),
-    ]),
-  ]));
-  const planWrap = el('div', { class: 'plan-wrap' }, [el('div', { id: 'plan', 'aria-label': t('Floor plan') })]);
-  planWrap.addEventListener('click', onPlanClick);
-  planWrap.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.hit')) { e.preventDefault(); onPlanClick(e); } });
-  planCard.append(planWrap);
-  const legend = el('div', { class: 'legend' });
-  for (const s of lay.sections || []) legend.append(el('span', { style: '--sw:' + s.color, text: s.name }));
-  legend.append(el('span', { class: 'hatch', text: t('Serving station') }));
-  planCard.append(legend);
-  container.append(planCard);
-  const actions = [el('button', { class: 'btn ghost', type: 'button', text: t('Save PDF'), onclick: () => makePdf(false) })];
-  if (PdfExport.canShareFiles()) actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Share PDF'), onclick: () => makePdf(true) }));
-  actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Print'), onclick: printSheet }));
-  actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Start a new plan'), onclick: startSharedPlan }));
-  container.append(el('div', { class: 'row' }, actions));
   if (shared.status) container.append(el('div', { class: 'row' }, [shared.status]));
-  if (!['roster', 'seats', 'communion'].includes(view.section)) view.section = 'seats';
-  container.append(seg([['roster', 'Roster'], ['seats', 'Seats'], ['communion', 'Communion']],
-    view.section, v => { view.section = v; drawSection(); }, { block: true, label: t('Seating sections') }));
-  container.append(el('div', { id: 'seating-section' }));
-  drawPlan();
-  drawSection();
+  if (!['roster', 'seats', 'communion', 'plans'].includes(view.section)) view.section = 'roster';
+  stepPage(container);
 }
 
 const asDraft = (layout, plan) => ({ ...SeatLink.planOf(plan), layoutId: layout.id, savedId: null });
@@ -772,7 +870,7 @@ async function startSharedPlan() {
   if (!shared || !shared.newPlan) return;
   if (!(await confirmBox(t('Start a new, empty plan on this link? Everyone with the link sees the new plan from now on. The plan that is on it now stays with the minister.'), t('Start a new plan')))) return;
   const blank = newPlan(shared.layout);
-  if (await shared.newPlan(SeatLink.planOf(blank))) { view.section = 'seats'; toast(t('A new plan is on the link.')); }
+  if (await shared.newPlan(SeatLink.planOf(blank))) { view.section = 'roster'; toast(t('A new plan is on the link.')); }
 }
 
 /**
