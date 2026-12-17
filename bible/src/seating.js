@@ -464,10 +464,10 @@ function countRow(label, count, max, onLess, onMore, noun) {
   ]);
 }
 
-/** Who stands at a station, in words: "seat 12 (Pr. Smith)", or "seat 12". */
+/** Who stands at a station, in words that start a sentence: "Seat 12 (Pr. Smith)", or "Seat 12". */
 function standsThere(seat) {
   const name = draft.seats[seat];
-  return name ? t('seat {id}', { id: seat }) + ' (' + name + ')' : t('seat {id}', { id: seat });
+  return t('Seat {id}', { id: seat }) + (name ? ' (' + name + ')' : '');
 }
 
 /**
