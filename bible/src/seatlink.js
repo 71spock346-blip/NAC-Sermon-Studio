@@ -10,8 +10,9 @@
  * congregation, the seats, the serving stations, the communion and cups, the
  * date and the service; they fill in seats and stations, and save, share or
  * print the sheet. No sign-in, no menu, and nothing is kept on their device.
- * They cannot change the layout or the roster; they can type any name into a
- * seat, and pick from the roster's names and colours, which the link carries.
+ * They can also change the roster (Jerome, 17 Dec 2026: "Users must be able
+ * to edit the roster, even to create a new plan from scratch") and start a
+ * new, empty plan; they cannot change the layout.
  *
  * The plan travels locked with a key made from the link's code, as the part
  * "seating" on the app's sync server (linkslot.js); the code stands after the
@@ -28,6 +29,12 @@
  * agreed, the server's copy wins, as with the record. "Show this plan on the
  * link" puts another saved plan on the same link; "Stop the link" deletes the
  * copy on the server, and the link then says it was stopped.
+ *
+ * The roster travels with the plan and is merged the same way, as one field:
+ * what others change in it comes into the minister's roster, which all his
+ * plans use. A new plan started on the link comes to the minister's devices
+ * as a new saved plan, and the link stays on it; the plan that was on the
+ * link before stays in his saved plans as it was.
  */
 import { el, clear, toast, sheet, confirmBox, copyText } from './ui.js';
 import { t, lang } from './i18n.js';
@@ -97,6 +104,12 @@ export function flat(p) {
   return out;
 }
 
+/** The plan's fields and the roster as one more: what the two sides merge. */
+export const flatAll = (p, roster) => ({ ...flat(p), roster: JSON.stringify(cleanRoster(roster)) });
+/** The roster in merged fields (flatAll), or null when there is none. */
+export function rosterIn(f) { try { return f.roster ? cleanRoster(JSON.parse(f.roster)) : null; } catch (e) { return null; } }
+const planPart = f => { const o = { ...f }; delete o.roster; return o; };
+
 /** The plan again from its fields; the layout it is drawn on is `layoutId`'s. */
 export function unflat(f, layoutId) {
   const p = planOf({ layoutId });
@@ -163,8 +176,19 @@ export const cleanRoster = r => arr(r, 200).map(p => ({ rank: str(obj(p).rank, 2
 /** What comes from the link's copy: anyone with the link can write there, so it is held to the shape it should have. */
 export function cleanData(d) {
   d = obj(d);
-  return { ...d, rowId: str(d.rowId, 80), name: str(d.name, 80).replace(/[<>"'`&]/g, ''), lang: d.lang === 'af' ? 'af' : 'en', layout: cleanLayout(d.layout), roster: cleanRoster(d.roster), plan: planOf(d.plan) };
+  return { ...d, rowId: str(d.rowId, 80), name: str(d.name, 80).replace(/[<>"'`&]/g, ''), lang: d.lang === 'af' ? 'af' : 'en', layout: cleanLayout(d.layout), roster: cleanRoster(d.roster), plan: planOf(d.plan),
+    made: d.made === 'guest' ? 'guest' : '', moved: str(d.moved, 30), prev: cleanPrev(d.prev) };
 }
+/** The plan that was on the link when a new one was started there, as it last stood: so the minister's app keeps what was filled in last. */
+function cleanPrev(p) {
+  if (!p || typeof p !== 'object' || !p.plan) return null;
+  const rowId = str(p.rowId, 80);
+  return rowId ? { rowId, made: p.made === 'guest' ? 'guest' : '', plan: planOf(p.plan) } : null;
+}
+
+/** The id a plan started on the link is given: as the app's own saved plans are named (plan:<uid>). */
+export const GUEST_ROW = /^plan:[a-z0-9]{8,24}$/;
+const newRowId = () => 'plan:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* ------------------------------------------------------------ the link's address */
 
@@ -194,8 +218,8 @@ export const linkRowId = () => (link() ? link().rowId : null);
 const seenFor = code => { const x = state.settings.seatSeen; return x && x.code === code ? x : null; };
 const keep = (code, rowId, etag, base, data) => saveSetting('seatSeen', JSON.parse(JSON.stringify({ code, rowId, etag, base, data })));
 
-let hooks = { layoutOf: () => null, roster: () => [], open: () => false };
-/** What seating.js gives this side: the layout of a plan as it travels, the roster, and whether the link's plan is open on the screen. */
+let hooks = { layoutOf: () => null, roster: () => [], saveRoster: async () => {}, open: () => false };
+/** What seating.js gives this side: the layout of a plan as it travels, the roster and how to keep a changed one, and whether the link's plan is open on the screen. */
 export function connect(h) { hooks = { ...hooks, ...h }; }
 
 const rowOf = id => state.seating.find(r => r.id === id && r.plan) || null;
@@ -204,7 +228,7 @@ const rosterOut = () => cleanRoster(hooks.roster() || []);
 
 function dataFor(row) {
   const layout = cleanLayout(hooks.layoutOf(row.plan.layoutId));
-  return { v: 1, rowId: row.id, name: nameOf(layout), lang: lang(), layout, roster: rosterOut(), plan: planOf(row.plan), by: 'minister', at: new Date().toISOString() };
+  return { v: 1, rowId: row.id, name: nameOf(layout), lang: lang(), layout, roster: rosterOut(), plan: planOf(row.plan), moved: (link() && link().at) || '', by: 'minister', at: new Date().toISOString() };
 }
 const frame = d => JSON.stringify([d.rowId, d.name, d.layout, d.roster]);
 
@@ -217,7 +241,7 @@ async function publish(code, row, etag) {
     tag = await Slot.send(code, data, got.missing ? '' : got.etag);
     if (!tag) return null;
   }
-  await keep(code, row.id, tag, flat(data.plan), data);
+  await keep(code, row.id, tag, flatAll(data.plan, data.roster), data);
   return data;
 }
 
@@ -236,7 +260,7 @@ export function tick() {
 }
 
 async function once() {
-  const ln = link();
+  let ln = link();
   if (!ln) return;
   const code = ln.code;
   let seen = seenFor(code);
@@ -250,6 +274,23 @@ async function once() {
     if (got.missing) { if (row) await publish(code, row, ''); return; }
     const data = got.unchanged ? seen.data : got.data;
     const etag = got.unchanged ? seen.etag : got.etag;
+    if (data.rowId !== ln.rowId) {
+      const known = rowOf(data.rowId);
+      const started = data.made === 'guest' && GUEST_ROW.test(data.rowId) && !known;   // a new plan started on the link
+      if (started || (known && (data.moved || '') > (ln.at || ''))) {   // the link moved on after this device last moved it: follow it
+        applying = true;
+        try {
+          await keepPrev(data.prev, ln.rowId, seen);
+          if (started) await saveSeating({ id: data.rowId, kind: 'plan', plan: planOf(data.plan) });
+          await saveSetting('seatLink', { ...ln, rowId: data.rowId, at: data.moved || new Date().toISOString() });
+        } finally { applying = false; }
+        document.dispatchEvent(new CustomEvent('sb-seatlink', { detail: { moved: data.rowId, from: ln.rowId } }));
+        ln = link();
+        seen = null;
+        continue;
+      }
+      if (!known && data.made !== 'guest') return;   // a plan of the minister's that has not come to this device through the sync yet
+    }
     if (!row) {
       if (data.rowId !== ln.rowId || !data.plan) return;   // the plan has not come to this device through the sync yet
       row = { id: ln.rowId, kind: 'plan', plan: planOf(data.plan) };   // deleted here, or never here: the link's plan is kept all the same
@@ -258,16 +299,23 @@ async function once() {
     }
     if (data.rowId !== row.id) { await publish(code, row, etag); return; }   // another plan was put on the link
     const base = seen && seen.rowId === row.id ? seen.base : null;
-    const mine = flat(row.plan), theirs = flat(data.plan);
+    const mine = flatAll(row.plan, rosterOut()), theirs = flatAll(data.plan, data.roster);
     const merged = merge3(base, mine, theirs);
-    if (!sameFlat(merged, mine)) {
+    if (!sameFlat(planPart(merged), planPart(mine))) {
       row.plan = { ...row.plan, ...unflat(merged, row.plan.layoutId) };
       applying = true;
       try { await saveSeating(row); } finally { applying = false; }
       pacer.stir();
       document.dispatchEvent(new CustomEvent('sb-seatlink', { detail: { rowId: row.id } }));
     }
-    const next = { ...dataFor(row), plan: unflat(merged, row.plan.layoutId) };
+    const roster = rosterIn(merged) || cleanRoster(data.roster);
+    if ((merged.roster || '') !== (mine.roster || '')) {   // others changed the roster: it comes into the minister's
+      applying = true;
+      try { await hooks.saveRoster(roster); } finally { applying = false; }
+      pacer.stir();
+      document.dispatchEvent(new CustomEvent('sb-seatlink', { detail: { roster: true } }));
+    }
+    const next = { ...dataFor(row), roster, plan: unflat(merged, row.plan.layoutId) };
     if (!sameFlat(merged, theirs) || frame(next) !== frame(data)) {
       const tag = await Slot.send(code, next, etag);
       if (!tag) { seen = { code, rowId: row.id, etag: '', base, data: null }; continue; }   // someone wrote first: once more
@@ -276,6 +324,21 @@ async function once() {
       await keep(code, row.id, etag, merged, data);
     }
     return;
+  }
+}
+
+/** What was filled in on the plan the link left, kept in the minister's saved plan before the link moves on. */
+async function keepPrev(prev, rowId, seen) {
+  if (!prev || !prev.plan) return;
+  const row = rowOf(prev.rowId);
+  if (row && row.plan) {
+    if (prev.rowId !== rowId) return;   // only the plan this device last had on the link
+    const base = seen && seen.rowId === row.id && seen.base ? planPart(seen.base) : null;
+    const mine = planPart(flatAll(row.plan, [])), merged = merge3(base, mine, planPart(flatAll(prev.plan, [])));
+    if (sameFlat(merged, mine)) return;
+    await saveSeating({ ...row, plan: { ...row.plan, ...unflat(merged, row.plan.layoutId) } });
+  } else if (prev.made === 'guest' && GUEST_ROW.test(prev.rowId)) {   // a plan started on the link that this device never saw
+    await saveSeating({ id: prev.rowId, kind: 'plan', plan: planOf(prev.plan) });
   }
 }
 
@@ -313,7 +376,7 @@ export async function showOnLink(rowId) {
   const ln = link();
   const row = rowOf(rowId);
   if (!ln || !row) return;
-  await saveSetting('seatLink', { ...ln, rowId });
+  await saveSetting('seatLink', { ...ln, rowId, at: new Date().toISOString() });
   const got = await Slot.fetch(ln.code, '');
   if (got.gone) { await saveSetting('seatLink', null); throw new Error(t('The link was stopped on another of your devices.')); }
   const done = await publish(ln.code, row, got.missing ? '' : got.etag);
@@ -358,7 +421,7 @@ export function linkSheet({ openRowId, title, redraw }) {
     } })]));
   }
   sh.body.append(
-    el('p', { class: 'small muted', text: t('Anyone who has the link can see this plan, with the names in it and on your roster, and change it. Stop the link when it has gone further than it should; then make a new one.') }),
+    el('p', { class: 'small muted', text: t('Anyone who has the link can see this plan, with the names in it and on your roster, change both, and start a new plan. Stop the link when it has gone further than it should; then make a new one.') }),
     el('div', { class: 'row end' }, [
       el('button', { class: 'btn ghost danger', type: 'button', text: t('Stop the link'), onclick: async () => {
         if (!(await confirmBox(t('Stop the seating link? Nobody can open it any more. The plan stays in your saved plans.'), t('Stop the link'), true))) return;
@@ -386,8 +449,8 @@ export function makeSheet({ ensureSaved, redraw, title }) {
   } });
   sh.body.append(
     el('p', { text: t('Make one link to this plan and send it on WhatsApp. Whoever opens it sees this seating plan and nothing else of the app or of yours, with no sign-in. They can fill in seats, serving stations and the communion, and save, share or print the sheet.') }),
-    el('p', { text: t('What they change comes into this plan here, and what you change goes to them. They cannot change the layout or your roster.') }),
-    el('p', { class: 'small muted', text: t('Anyone who has the link can see the plan, with the names in it and on your roster, and change it. You can stop the link at any time.') }),
+    el('p', { text: t('They can also change your roster and start a new, empty plan; they cannot change the layout. What they change comes into this plan and your roster here, a plan they start comes into your saved plans, and what you change goes to them.') }),
+    el('p', { class: 'small muted', text: t('Anyone who has the link can see the plan, with the names in it and on your roster, and change both. Your roster is the one all your plans use. You can stop the link at any time.') }),
     el('div', { class: 'row end' }, [el('button', { class: 'btn ghost', type: 'button', text: t('Cancel'), onclick: () => sh.close() }), go]),
   );
 }
@@ -399,9 +462,10 @@ export function makeSheet({ ensureSaved, redraw, title }) {
  * on the link, sent as it is changed; the minister's changes show in it as
  * they come. Nothing is kept on the device. One look or one send at a time.
  * show(container, data, onChange) draws the plan (seating.js openShared);
- * current() is the plan on the screen; apply(data, plan) puts a newer one there.
+ * current() is the plan on the screen and roster() its roster; apply(data,
+ * plan) puts a newer one there (data.roster the roster to show).
  */
-export function openPage(container, code, { show, current, apply, setPlace, setLang }) {
+export function openPage(container, code, { show, current, roster = () => [], apply, setPlace, setLang }) {
   let etag = '', data = null, base = null, sendT = null, pollT = null, busy = false, note = null, chosenLang = false;
   const pacing = pace();
   const status = el('span', { class: 'fill-status small muted', role: 'status' });
@@ -427,7 +491,7 @@ export function openPage(container, code, { show, current, apply, setPlace, setL
   const draw = keepPlan => {
     note = null;
     if (setPlace) setPlace(data.name || '');
-    show(container, data, { status, changed: onChange, plan: keepPlan || null });
+    show(container, data, { status, changed: onChange, newPlan: startNew, plan: keepPlan || null });
     sayDone();
   };
 
@@ -445,7 +509,7 @@ export function openPage(container, code, { show, current, apply, setPlace, setL
     if (got.gone) { stopped(); return; }
     if (got.missing) { notice(() => [t('Seating plan'), t('There is no seating plan on this link yet. Ask the minister who sent it to open his app once, then try again.'), true]); return; }
     ({ etag, data } = got);
-    base = flat(data.plan);
+    base = flatAll(data.plan, data.roster);
     if (!chosenLang && data.lang && setLang && data.lang !== lang()) setLang(data.lang);
     draw();
     clearInterval(pollT);
@@ -464,17 +528,17 @@ export function openPage(container, code, { show, current, apply, setPlace, setL
       pacing.stir();
       if (got.data.rowId !== data.rowId) {   // the minister put another plan on the link
         ({ etag, data } = got);
-        base = flat(data.plan);
+        base = flatAll(data.plan, data.roster);
         sentAt = null;
         draw();
         toast(t('The link now shows another plan: {name}.', { name: [data.plan.date, data.plan.service].filter(Boolean).join(' · ') }));
         return;
       }
-      const mine = flat(current());
-      const merged = merge3(base, mine, flat(got.data.plan));
+      const mine = flatAll(current(), roster());
+      const merged = merge3(base, mine, flatAll(got.data.plan, got.data.roster));
       ({ etag, data } = got);
-      base = flat(data.plan);
-      apply(data, unflat(merged, data.plan.layoutId));
+      base = flatAll(data.plan, data.roster);
+      apply({ ...data, roster: rosterIn(merged) || data.roster }, unflat(merged, data.plan.layoutId));
       resend = !sameFlat(merged, base);
     } finally { busy = false; }
     if (resend) send();
@@ -487,11 +551,13 @@ export function openPage(container, code, { show, current, apply, setPlace, setL
     busy = true;
     try {
       for (let round = 0; round < 4; round++) {
-        const mine = flat(current());
-        const merged = merge3(base, mine, flat(data.plan));
-        if (!sameFlat(merged, mine)) apply(data, unflat(merged, data.plan.layoutId));
-        if (sameFlat(merged, flat(data.plan))) { base = merged; sayDone(); return; }
-        const next = { ...data, plan: unflat(merged, data.plan.layoutId), by: 'guest', at: new Date().toISOString() };
+        const mine = flatAll(current(), roster());
+        const theirs = flatAll(data.plan, data.roster);
+        const merged = merge3(base, mine, theirs);
+        const mergedRoster = rosterIn(merged) || data.roster;
+        if (!sameFlat(merged, mine)) apply({ ...data, roster: mergedRoster }, unflat(merged, data.plan.layoutId));
+        if (sameFlat(merged, theirs)) { base = merged; sayDone(); return; }
+        const next = { ...data, roster: mergedRoster, plan: unflat(merged, data.plan.layoutId), by: 'guest', at: new Date().toISOString() };
         let tag;
         try { tag = await Slot.send(code, next, etag); } catch (e) { say(e.offline ? t('Not saved yet: no connection. It is saved once there is one.') : t('Not saved: {error}', { error: e.message || e }), 'warn'); sendT = setTimeout(send, 10000); return; }
         if (tag) { etag = tag; data = next; base = merged; sentAt = new Date(); sayDone(); return; }
@@ -502,6 +568,37 @@ export function openPage(container, code, { show, current, apply, setPlace, setL
         ({ etag, data } = got);   // the base stays what was last agreed: their changes come in through the merge, ours stay
       }
       sendT = setTimeout(send, 3000);
+    } finally { busy = false; }
+  }
+
+  /** A new, empty plan in place of the one on the link: the minister's devices keep it as a new saved plan, and the old one stays as it was. */
+  async function startNew(plan) {
+    if (!data) return false;
+    clearTimeout(sendT); sendT = null;
+    while (busy) await new Promise(r => setTimeout(r, 200));
+    busy = true;
+    say(t('Saving…'));
+    try {
+      const now = new Date().toISOString();
+      const fresh = planOf({ ...plan, layoutId: data.plan.layoutId });
+      const leaving = data.rowId;
+      for (let round = 0; round < 4; round++) {
+        if (data.rowId !== leaving) break;   // someone else moved the link meanwhile
+        // the plan being left, with what was filled in here and not sent yet: the minister's app keeps it
+        const last = merge3(base, flatAll(current(), roster()), flatAll(data.plan, data.roster));
+        const prev = { rowId: data.rowId, made: data.made || '', plan: unflat(last, data.plan.layoutId) };
+        const next = { ...data, rowId: newRowId(), made: 'guest', moved: now, prev, roster: rosterIn(last) || cleanRoster(roster()), plan: fresh, by: 'guest', at: now };
+        let tag;
+        try { tag = await Slot.send(code, next, etag); } catch (e) { say(e.offline ? t('The new plan could not be started: no connection.') : t('Not saved: {error}', { error: e.message || e }), 'warn'); return false; }
+        if (tag) { etag = tag; data = next; base = flatAll(data.plan, data.roster); sentAt = new Date(); draw(); return true; }
+        let got;
+        try { got = await Slot.fetch(code, ''); } catch (e) { break; }
+        if (got.gone) { stopped(); return false; }
+        if (got.missing) break;
+        ({ etag, data } = got);
+      }
+      say(t('The new plan could not be started. Try again in a moment.'), 'warn');
+      return false;
     } finally { busy = false; }
   }
 

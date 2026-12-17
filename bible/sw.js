@@ -26,14 +26,14 @@
  * is kept in a small cache of its own (SHARED) and the browser is sent on to
  * Church files, which takes it from there (files.js takeShared).
  */
-var VERSION = 'bible-2026-12-17c';
+var VERSION = 'bible-2026-12-17e';
 var SHELL = [
   './',
   'index.html',
   'help.html',
   'manifest.json',
-  'styles.css?v=133',
-  'src/app.js?v=133',
+  'styles.css?v=135',
+  'src/app.js?v=135',
   'src/i18n.js',
   'src/af.js',
   'src/ui.js',

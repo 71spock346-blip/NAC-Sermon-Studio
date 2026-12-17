@@ -294,6 +294,7 @@ function startSeat(code) {
   const page = SeatLink.openPage(container, code, {
     show: (box, data, opts) => Seating.openShared(box, data, opts),
     current: () => Seating.sharedCurrent(),
+    roster: () => Seating.sharedRoster(),
     apply: (data, plan) => Seating.applyShared(data, plan),
     setLang: useLang,
     setPlace: p => { place = p; showTitle(); },

@@ -80,4 +80,38 @@ test('the link reads as a page of the congregation', () => {
   assert.equal(S.linkFor('ABCDEFGHJKLMNPQRSTUV', ''), 'https://example.test/seating-plan#ABCDEFGHJKLMNPQRSTUV');
 });
 
+test('a roster changed on the link comes in, and a plan change beside it is kept', () => {
+  const roster = [{ rank: 'Pr.', name: 'Swart', color: '#A9D18E' }];
+  const base = S.flatAll(plan(), roster);
+  const mine = S.flatAll(plan({ date: '2026-12-25' }), roster);
+  const theirs = S.flatAll(plan(), [...roster, { rank: 'Pr.', name: 'Nel', color: '#9DC3E6' }]);
+  const out = S.merge3(base, mine, theirs);
+  assert.deepEqual(S.rosterIn(out).map(p => p.name), ['Swart', 'Nel']);
+  assert.equal(S.unflat(out, 'gezina').date, '2026-12-25');
+});
+
+test('a roster from the link is held to rank, name and colour', () => {
+  const r = S.rosterIn({ roster: JSON.stringify([{ rank: 'Pr.<b>', name: 'Nel"', color: 'red;x', extra: 1 }]) });
+  assert.deepEqual(r, [{ rank: 'Pr.b', name: 'Nel', color: '#FFFFFF' }]);
+});
+
+test('a plan started on the link is told apart, and only with a plan id', () => {
+  assert.ok(S.GUEST_ROW.test('plan:mjb2k3x9a1b2c3'));
+  assert.ok(!S.GUEST_ROW.test('roster'));
+  assert.ok(!S.GUEST_ROW.test('plan:../x'));
+  const d = S.cleanData({ rowId: 'plan:mjb2k3x9a1b2c3', made: 'guest', moved: '2026-12-17T12:00:00Z', plan: plan(), roster: [] });
+  assert.equal(d.made, 'guest');
+  assert.equal(S.cleanData({ made: 'admin' }).made, '');
+});
+
+test('the plan left behind when a new one is started travels whole, or not at all', () => {
+  const d = S.cleanData({ rowId: 'plan:mjb2k3x9a1b2c3', made: 'guest', plan: plan(), roster: [], prev: { rowId: 'plan:old', made: 'admin', plan: plan({ seats: { 1: 'Pr. Coskey' } }) } });
+  assert.equal(d.prev.rowId, 'plan:old');
+  assert.equal(d.prev.made, '');
+  assert.deepEqual(d.prev.plan.seats, { 1: 'Pr. Coskey' });
+  assert.equal(S.cleanData({ prev: { rowId: '', plan: plan() } }).prev, null);
+  assert.equal(S.cleanData({ prev: 'x' }).prev, null);
+  assert.equal(S.cleanData({}).prev, null);
+});
+
 console.log(`\n${n} checks passed`);
