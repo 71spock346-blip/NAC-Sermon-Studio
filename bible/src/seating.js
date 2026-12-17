@@ -464,7 +464,7 @@ function stepper(label, value, max, onDelta) {
 function openersBlock(com) {
   com.openers = Array.isArray(com.openers) ? com.openers : [];
   const changed = () => { saveDraft(); refreshSaveState(); drawSection(); };
-  const names = roster().map(personLabel).filter(Boolean);
+  const names = roster().filter(p => (p.name || '').trim()).map(personLabel).filter(Boolean);
   const all = [...names, ...com.openers.filter(n => !names.includes(n))];
   const chips = el('div', { class: 'row chips' });
   for (const n of all) {
