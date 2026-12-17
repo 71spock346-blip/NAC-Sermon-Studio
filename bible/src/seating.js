@@ -15,6 +15,13 @@
  * are never editing each other's half-finished plan.
  *
  * #seating opens the tab, #seating/<id> opens a saved plan.
+ *
+ * A saved plan can be shared with a link that anyone may open without signing
+ * in (seatlink.js). On the minister's devices that plan is saved as it is
+ * changed, so what he changes goes out to the link and what others change
+ * comes in. The link itself opens this tab in a mode of its own (openShared):
+ * that one plan, its seats and communion, the sheet; no congregation to
+ * choose, no roster, layout or saved plans, and nothing kept on the device.
  */
 import { el, clear, $, $$, toast, seg, sheet, confirmBox, download, copyText } from './ui.js';
 import { state, saveSeating, deleteSeating, uid } from './store.js';
@@ -22,6 +29,7 @@ import { t, lang } from './i18n.js';
 import { Layout } from './seating-layouts.js';
 import { Editor } from './seating-editor.js';
 import { PdfExport } from './seating-pdf.js';
+import * as SeatLink from './seatlink.js';
 
 const DRAFT_KEY = 'sb-seating-draft';
 const RANKS = ['Ap', 'Bi', 'DE', 'DEv', 'Sh', 'Ev', 'Pr.', 'Dn', 'De'];
@@ -35,6 +43,7 @@ const ZOOMS = [100, 150, 200, 300];
 let view = { section: 'seats', selected: null, zoom: 0 };
 let draft = null;
 let box = null;            // the tab's container, so a redraw can be asked for from anywhere
+let shared = null;         // the page a seating link opens (openShared): {layout, roster, changed, status}
 
 /* ------------------------------------------------------------- the rows */
 
@@ -42,16 +51,19 @@ const rows = kind => state.seating.filter(r => r.kind === kind);
 const storedLayouts = () => rows('layout').map(r => r.layout).filter(Boolean);
 
 function allLayouts() {
+  if (shared) return [shared.layout];
   const list = storedLayouts();
   for (const b of Layout.BUILTIN) if (!list.some(l => l.id === b.id)) list.push(b);
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 function layoutById(id) {
+  if (shared) return shared.layout;
   return storedLayouts().find(l => l.id === id) || Layout.BUILTIN.find(l => l.id === id) || null;
 }
 function layoutRow(id) { return rows('layout').find(r => r.layout && r.layout.id === id) || null; }
 
 function roster() {
+  if (shared) return shared.roster;
   const row = state.seating.find(r => r.id === 'roster');
   if (row && Array.isArray(row.roster)) return row.roster;
   return DEFAULT_ROSTER.map(r => ({ id: uid(), rank: r[0], name: r[1], color: r[2] }));
@@ -89,8 +101,17 @@ function newPlan(layout) {
   return p;
 }
 function saveDraft() {
+  if (shared) { shared.changed(); return; }   // the link's page: out to the server, nothing kept here
   try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (e) { /* a full or blocked store: the plan still works, it is just not kept */ }
+  if (isLinkPlan()) {   // the plan on the seating link is saved as it is changed, so it goes out to the link
+    const copy = JSON.parse(JSON.stringify(draft));
+    delete copy.savedHash; delete copy.savedId;
+    markSaved(draft);
+    saveSeating({ id: draft.savedId, kind: 'plan', plan: copy });
+  }
 }
+/** The open plan is the one on the seating link (the minister's side). */
+const isLinkPlan = () => !shared && !!draft && !!draft.savedId && draft.savedId === SeatLink.linkRowId();
 function loadDraft() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { d = null; }
@@ -139,6 +160,7 @@ function redraw() { if (box) render(box, ['seating']); }
 export function render(container, route) {
   box = container;
   clear(container);
+  if (shared) { renderShared(container); return; }
   if (!draft) draft = loadDraft();
   if (route && route[1]) {
     const row = state.seating.find(r => r.id === 'plan:' + route[1] || r.id === route[1]);
@@ -185,6 +207,10 @@ export function render(container, route) {
   if (PdfExport.canShareFiles()) actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Share PDF'), onclick: () => makePdf(true) }));
   actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Print'), onclick: printSheet }));
   container.append(el('div', { class: 'row' }, actions));
+  if (isLinkPlan()) container.append(el('div', { class: 'fill-box on' }, [
+    el('p', { text: t('This plan is on your seating link: it is saved as you change it, and what others change on the link comes in here.') }),
+    el('button', { class: 'btn small ghost', type: 'button', text: t('The seating link'), onclick: () => SeatLink.linkSheet({ openRowId: draft.savedId, title: planTitle, redraw }) }),
+  ]));
 
   /* --- the sections --- */
   container.append(seg([['seats', 'Seats'], ['communion', 'Communion'], ['roster', 'Roster'], ['plans', 'Plans'], ['layout', 'Layout']],
@@ -479,18 +505,32 @@ function secPlans(panel) {
       draft = newPlan(currentLayout()); view.selected = null; saveDraft(); redraw();
     } }),
   ]));
+  card.append(el('h3', { class: 'eyebrow', style: 'margin-top:14px', text: t('Share with a link') }));
+  if (SeatLink.linkOn()) {
+    const on = rows('plan').find(r => r.id === SeatLink.linkRowId());
+    card.append(el('p', { class: 'muted small', text: on ? t('Your seating link shows "{name}".', { name: planTitle(on) }) : t('Your seating link is on.') }));
+    card.append(el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: t('The seating link'), onclick: () => SeatLink.linkSheet({ openRowId: draft.savedId, title: planTitle, redraw }) })]));
+  } else {
+    card.append(el('p', { class: 'muted small', text: t('Anyone you send the link to can open this plan and fill it in on their own phone, with no sign-in.') }));
+    card.append(el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: t('Share this plan with a link'), onclick: () => SeatLink.makeSheet({
+      ensureSaved: async () => { if (!draft.savedId || isDirty()) await savePlan(false); return draft.savedId; },
+      title: planTitle, redraw,
+    }) })]));
+  }
   const saved = rows('plan').filter(r => r.plan).sort((a, b) => (b.plan.date || '').localeCompare(a.plan.date || ''));
   card.append(el('h3', { class: 'eyebrow', style: 'margin-top:14px', text: t('Saved plans') }));
   if (!saved.length) card.append(el('p', { class: 'muted', text: t('No plans saved yet.') }));
   const ul = el('ul', { class: 'seating-plans' });
   for (const row of saved) {
     ul.append(el('li', {}, [
-      el('button', { class: 'btn ghost small', type: 'button', text: planTitle(row), onclick: async () => {
+      el('button', { class: 'btn ghost small', type: 'button', text: planTitle(row) + (row.id === SeatLink.linkRowId() ? ' · ' + t('on the link') : ''), onclick: async () => {
         if (isDirty() && !(await confirmBox(t('This plan has changes that are not saved. Open "{name}" and lose them?', { name: planTitle(row) }), t('Open')))) return;
         openPlan(row); redraw(); toast(t('Opened {name}.', { name: planTitle(row) }));
       } }),
       el('button', { class: 'icon', type: 'button', title: t('Delete this saved plan'), text: '×', onclick: async () => {
-        if (!(await confirmBox(t('Delete the saved plan "{name}"?', { name: planTitle(row) }), t('Delete'), true))) return;
+        const onLink = row.id === SeatLink.linkRowId();
+        if (!(await confirmBox(onLink ? t('"{name}" is on your seating link. Delete it and stop the link?', { name: planTitle(row) }) : t('Delete the saved plan "{name}"?', { name: planTitle(row) }), t('Delete'), true))) return;
+        if (onLink) { try { await SeatLink.stopLink(); } catch (e) { toast(t('The link could not be stopped: {error}', { error: e.message || e }), true); return; } }
         await deleteSeating(row.id);
         if (draft.savedId === row.id) draft.savedId = null;
         drawSection(); toast(t('Saved plan deleted.'));
@@ -672,3 +712,101 @@ export async function importStandalone(data) {
   if (data.roster.length) await saveRoster(data.roster.map(r => ({ id: r.id || uid(), rank: r.rank || '', name: r.name || '', color: r.color || '#FFFFFF' })));
   return { layouts, plans, roster: data.roster.length };
 }
+
+/* ------------------------------------------------- the seating link's page */
+
+/** The page a seating link opens: the plan on the link, and only what is done with a plan. */
+function renderShared(container) {
+  const lay = currentLayout();
+  container.append(el('p', { class: 'eyebrow', text: t('Seating and communion') }));
+  container.append(el('h2', { class: 'title', text: t('Who sits where, and who serves') }));
+  const dateIn = el('input', { type: 'date', value: draft.date || '', oninput: e => { draft.date = e.target.value; saveDraft(); } });
+  const serviceIn = el('input', { type: 'text', value: draft.service || '', placeholder: t('e.g. Apostle service'), oninput: e => { draft.service = e.target.value; saveDraft(); } });
+  container.append(el('div', { class: 'fields three' }, [
+    el('label', { class: 'f', text: t('Congregation') }, [el('input', { type: 'text', value: lay.name || '', disabled: '' })]),
+    el('label', { class: 'f', text: t('Date') }, [dateIn]),
+    el('label', { class: 'f', text: t('Service') }, [serviceIn]),
+  ]));
+  const planCard = el('div', { class: 'card seating-plan' });
+  planCard.append(el('div', { class: 'row line plan-tools' }, [
+    el('span', { class: 'muted small', text: t('Tap a seat or a station to fill it.') }),
+    el('span', { class: 'row', style: 'margin:0;margin-left:auto' }, [
+      el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom out'), text: '−', onclick: () => setZoom(view.zoom - 1) }),
+      el('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Zoom in'), text: '+', onclick: () => setZoom(view.zoom + 1) }),
+    ]),
+  ]));
+  const planWrap = el('div', { class: 'plan-wrap' }, [el('div', { id: 'plan', 'aria-label': t('Floor plan') })]);
+  planWrap.addEventListener('click', onPlanClick);
+  planWrap.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.hit')) { e.preventDefault(); onPlanClick(e); } });
+  planCard.append(planWrap);
+  const legend = el('div', { class: 'legend' });
+  for (const s of lay.sections || []) legend.append(el('span', { style: '--sw:' + s.color, text: s.name }));
+  legend.append(el('span', { class: 'hatch', text: t('Serving station') }));
+  planCard.append(legend);
+  container.append(planCard);
+  const actions = [el('button', { class: 'btn ghost', type: 'button', text: t('Save PDF'), onclick: () => makePdf(false) })];
+  if (PdfExport.canShareFiles()) actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Share PDF'), onclick: () => makePdf(true) }));
+  actions.push(el('button', { class: 'btn ghost', type: 'button', text: t('Print'), onclick: printSheet }));
+  container.append(el('div', { class: 'row' }, actions));
+  if (shared.status) container.append(el('div', { class: 'row' }, [shared.status]));
+  if (view.section !== 'seats' && view.section !== 'communion') view.section = 'seats';
+  container.append(seg([['seats', 'Seats'], ['communion', 'Communion']],
+    view.section, v => { view.section = v; drawSection(); }, { block: true, label: t('Seating sections') }));
+  container.append(el('div', { id: 'seating-section' }));
+  drawPlan();
+  drawSection();
+}
+
+const asDraft = (layout, plan) => ({ ...SeatLink.planOf(plan), layoutId: layout.id, savedId: null });
+
+/**
+ * The seating link opened (#seat/<code>, app.js): the plan in `data` on the
+ * page, with nothing of this device's own. opts.changed() is called after
+ * every change, opts.status is the line that says whether it is saved, and
+ * opts.plan, when given, is shown in place of the link's (a change of language
+ * keeps what was just changed).
+ */
+export function openShared(container, data, opts) {
+  const layout = { ...data.layout, builtin: true };
+  shared = { layout, roster: (data.roster || []).map(p => ({ ...p, id: p.id || uid() })), changed: opts.changed, status: opts.status };
+  draft = asDraft(layout, opts.plan || data.plan);
+  view.selected = null;
+  render(container);
+}
+/** The plan on the link's page as it is now. */
+export const sharedCurrent = () => SeatLink.planOf(draft);
+/** A newer plan, layout or roster from the link: on the page, drawn again unless something is being typed or picked. */
+export function applyShared(data, plan) {
+  if (!shared) return;
+  const layout = { ...data.layout, builtin: true };
+  const redrawAll = JSON.stringify(layout) !== JSON.stringify(shared.layout);
+  shared.layout = layout;
+  shared.roster = (data.roster || []).map(p => ({ ...p, id: p.id || uid() }));
+  draft = asDraft(layout, plan);
+  const busyHere = document.body.classList.contains('has-sheet') || (document.activeElement && box && box.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+  if (!box || busyHere) return;
+  if (redrawAll) render(box); else { drawPlan(); drawSection(); }
+}
+
+/* ---------------------------------------------- the minister's side of it */
+
+SeatLink.connect({
+  layoutOf: id => { const l = layoutById(id); if (!l) return null; const c = JSON.parse(JSON.stringify(l)); delete c.background; delete c.builtin; return c; },
+  roster: () => roster(),
+  open: () => !!box && box.isConnected && !box.hidden && isLinkPlan(),
+});
+
+/** Others changed the link's plan: the open plan follows, unless something is being typed or picked in it. */
+document.addEventListener('sb-seatlink', e => {
+  if (shared || !draft) return;
+  const d = e.detail || {};
+  if (d.rowId && draft.savedId === d.rowId) {
+    const row = state.seating.find(r => r.id === d.rowId);
+    if (!row) return;
+    draft = { ...JSON.parse(JSON.stringify(row.plan)), savedId: row.id };
+    markSaved(draft);
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (err) { /* not kept, still shown */ }
+  }
+  const busyHere = document.body.classList.contains('has-sheet') || (document.activeElement && box && box.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+  if (box && box.isConnected && !box.hidden && !busyHere) { if (d.stopped) redraw(); else { drawPlan(); drawSection(); } }
+});

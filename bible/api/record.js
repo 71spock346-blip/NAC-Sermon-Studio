@@ -16,8 +16,27 @@
  * a hyphen is read as a space (Pretoria-East is Pretoria East), and what is
  * left is written into the page as text, never as code. The page may run
  * nothing but its own script (the Content-Security-Policy names its hash).
+ *
+ * The seating link (src/seatlink.js linkFor) comes here the same way, with
+ * kind=seat: /seating-plan/Gezina#<code>, in Afrikaans /sitplekplan/Gezina#<code>.
+ * Its card says "Seating Plan Gezina", and the page goes on to #seat/<code>.
  */
 import { createHash } from 'node:crypto';
+
+const SEAT_WORDS = {
+  en: {
+    title: 'Seating Plan',
+    church: 'New Apostolic Church',
+    about: 'New Apostolic Church. Open the link to see the seating plan and fill it in.',
+    opening: 'Opening the seating plan…',
+  },
+  af: {
+    title: 'Sitplekplan',
+    church: 'Nuwe Apostoliese Kerk',
+    about: 'Nuwe Apostoliese Kerk. Maak die skakel oop om die sitplekplan te sien en in te vul.',
+    opening: 'Die sitplekplan word oopgemaak…',
+  },
+};
 
 const WORDS = {
   en: {
@@ -37,6 +56,9 @@ const WORDS = {
 /** On to the deacon's page with the code; without a code that can be one, to the app's start. */
 const GO = String.raw`(function(){var c=location.hash.replace(/^#\/?(fill\/)?/,'').replace(/[\s-]/g,'').toUpperCase();location.replace('/'+(/^[A-Z2-9]{20}$/.test(c)?'#fill/'+c:''));})();`;
 const GO_HASH = createHash('sha256').update(GO).digest('base64');
+/** The same for the seating link: on to #seat/<code>. */
+const GO_SEAT = String.raw`(function(){var c=location.hash.replace(/^#\/?(seat\/)?/,'').replace(/[\s-]/g,'').toUpperCase();location.replace('/'+(/^[A-Z2-9]{20}$/.test(c)?'#seat/'+c:''));})();`;
+const GO_SEAT_HASH = createHash('sha256').update(GO_SEAT).digest('base64');
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -57,8 +79,9 @@ function originOf(req) {
   return `${proto}://${host}`;
 }
 
-export function page({ lang, place, origin }) {
-  const w = WORDS[lang] || WORDS.en;
+export function page({ lang, place, origin, kind }) {
+  const seat = kind === 'seat';
+  const w = (seat ? SEAT_WORDS : WORDS)[lang] || (seat ? SEAT_WORDS : WORDS).en;
   const title = place ? `${w.title} ${place}` : w.title;
   return `<!DOCTYPE html>
 <html lang="${lang === 'af' ? 'af' : 'en'}">
@@ -80,7 +103,7 @@ export function page({ lang, place, origin }) {
 <meta property="og:image:alt" content="${esc(w.church)}">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=2">
-<script>${GO}</script>
+<script>${seat ? GO_SEAT : GO}</script>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0168b5;color:#fff;font:16px/1.4 system-ui,sans-serif}</style>
 </head>
 <body><p>${esc(w.opening)}</p></body>
@@ -98,12 +121,13 @@ export default function handler(req, res) {
     return;
   }
   const lang = url.searchParams.get('lang') === 'af' ? 'af' : 'en';
-  const body = Buffer.from(page({ lang, place: placeOf(url.searchParams.get('name')), origin: originOf(req) }), 'utf8');
+  const kind = url.searchParams.get('kind') === 'seat' ? 'seat' : 'record';
+  const body = Buffer.from(page({ lang, place: placeOf(url.searchParams.get('name')), origin: originOf(req), kind }), 'utf8');
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Content-Length', String(body.length));
   res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=86400');
-  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'sha256-${GO_HASH}'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'sha256-${kind === 'seat' ? GO_SEAT_HASH : GO_HASH}'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.end(method === 'HEAD' ? undefined : body);

@@ -51,6 +51,8 @@
  * #fill/<code> is the deacons' link (fill.js): the service record of the
  * current service and nothing else. The app then starts as that one page
  * (startFill): no menu, no bar, no sync, nothing of the device's own.
+ * #seat/<code> is the seating link (seatlink.js) in the same way: the one
+ * seating plan on the link, for anyone who has it (startSeat).
  */
 import { $, $$, applyTheme, applyRead, syncThemeColor, toast } from './ui.js';
 import { load, state, saveSetting } from './store.js';
@@ -79,7 +81,8 @@ import * as Sync from './sync.js';
 import * as Account from './account.js';   // who is signed in on this device (the account the sync follows)
 import * as Signin from './signin.js';   // finishes a sign-in begun before this start (an email link, Google's page coming back)
 import * as Update from './update.js';   // a newer version of the app on the site: a bar offers to load it
-import * as Fill from './fill.js';   // the deacons' link: the service record filled in on their phones
+import * as Fill from './fill.js';
+import * as SeatLink from './seatlink.js';   // the seating link: one seating plan anyone with the link can fill in   // the deacons' link: the service record filled in on their phones
 import * as Welcome from './welcome.js';   // first-time setup: five steps on a new device, once, after the splash
 
 const TABS = {
@@ -271,10 +274,41 @@ function startFill(code) {
   hideSplash();
 }
 
+/**
+ * Someone opened a seating link (#seat/<code>): the page is that one seating
+ * plan and nothing else (seatlink.js, seating.js openShared), as the deacons'
+ * page is the record. Nothing of this device's own is shown or changed.
+ */
+function startSeat(code) {
+  document.body.classList.add('fill', 'seat-link');   // styles.css: no menu, no bar, the header on a PC too
+  applyTheme(state.settings.theme || 'system');
+  applyRead(state.settings.readMode || 'book');
+  const container = $('#tab-seating');
+  for (const panel of $$('main .tab')) panel.hidden = panel !== container;
+  const name = $('header.top h1 [data-t]');
+  if (name) name.removeAttribute('data-t');
+  let place = '';
+  const showTitle = () => { const title = SeatLink.heading(place); document.title = title; if (name) name.textContent = title; };
+  const useLang = l => { state.settings.uiLang = l; state.settings.bookLang = l; applyLang(l); showTitle(); };
+  useLang(state.settings.uiLang || 'en');
+  const page = SeatLink.openPage(container, code, {
+    show: (box, data, opts) => Seating.openShared(box, data, opts),
+    current: () => Seating.sharedCurrent(),
+    apply: (data, plan) => Seating.applyShared(data, plan),
+    setLang: useLang,
+    setPlace: p => { place = p; showTitle(); },
+  });
+  for (const b of $$('.lang-switch button')) b.addEventListener('click', () => { if (b.dataset.lang === lang()) return; useLang(b.dataset.lang); page.redraw(); });
+  window.addEventListener('hashchange', () => location.reload());
+  hideSplash();
+}
+
 async function start() {
   await load();
   const fill = Fill.codeFromHash();
   if (fill) return startFill(fill);
+  const seat = SeatLink.codeFromHash();
+  if (seat) return startSeat(seat);
   await Account.init();   // before Sync.init(): a signed-in device syncs with its account
   await Sync.init();
   applyTheme(state.settings.theme || 'system');
@@ -301,6 +335,7 @@ async function start() {
   document.addEventListener('sb-account', route);   // signed in or out here (account.js): the screen follows (Settings, the helper's parts)
   Sync.start();
   Signin.finishAtStart();   // an email link opened the app, or Google's page sent it back: the sign-in completes and the account comes down
+  SeatLink.start();   // the seating link, when there is one: others' changes come into the plan, his go out
   Fill.start();   // the deacons' link, when there is one: their lines come into the record, and it moves on to the next service
   keepData();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
