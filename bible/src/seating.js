@@ -232,6 +232,8 @@ function stepPage(container) {
     if (i < list.length - 1) foot.append(el('button', { class: 'btn', type: 'button', text: t('Next: {step}', { step: list[i + 1][1] }) + ' →', onclick: () => goStep(list[i + 1][0]) }));
     container.append(foot);
     if (!shared && view.section !== 'plans') container.append(saveStateLine());
+  } else if (view.section === 'layout') {
+    container.append(el('div', { class: 'row step-foot' }, [el('button', { class: 'btn ghost', type: 'button', text: '← ' + t('Back to Save and share'), onclick: () => goStep('plans') })]));
   }
   drawPlan();
   drawSection();
@@ -292,7 +294,9 @@ function fillSaveState(p) {
   if (shared || !draft) return;
   if (isLinkPlan()) { p.append(t('Saved as you change it, and on your seating link.')); return; }
   if (isDirty() || !draft.savedId) {
-    p.append(t('Not saved yet.') + ' ', el('button', { class: 'btn ghost small', type: 'button', text: t('Save plan'), onclick: () => savePlan(false) }));
+    /* in the last step the big Save plan button stands right above this line, so no second one */
+    p.append(t('Not saved yet.'));
+    if (view.section !== 'plans') p.append(' ', el('button', { class: 'btn ghost small', type: 'button', text: t('Save plan'), onclick: () => savePlan(false) }));
   } else p.append(t('Saved.'));
 }
 function refreshSaveState() {
