@@ -122,4 +122,16 @@ test('who opens the cups travels with the plan, also a name that is not on the r
   assert.equal(S.planOf(plan({ communion: { openers: Array(30).fill('X') } })).communion.openers.length, 20);
 });
 
+test('a station taken away or added, and cups changed, travel with the link and merge', () => {
+  const base = S.flat(plan({ stations: { left: ['3', '', '5'], right: ['7'] } }));
+  const mine = S.flat(plan({ stations: { left: ['3', '5'], right: ['7', ''] }, cups: { left: 4, right: 0 } }));
+  const theirs = S.flat(plan({ stations: { left: ['3', '', '5'], right: ['7'] }, seats: { 1: 'Pr. Findlay' } }));
+  const out = S.unflat(S.merge3(base, mine, theirs), 'gezina');
+  assert.deepEqual(out.stations.left, ['3', '5']);
+  assert.deepEqual(out.stations.right, ['7', '']);
+  assert.deepEqual(out.cups, { left: 4, right: 0 });
+  assert.equal(out.seats[1], 'Pr. Findlay');
+  assert.deepEqual(S.unflat(S.flat(plan({ stations: { left: [] } })), 'gezina').stations.left || [], []);
+});
+
 console.log(`\n${n} checks passed`);

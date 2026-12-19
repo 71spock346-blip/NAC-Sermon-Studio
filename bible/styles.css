@@ -1691,8 +1691,10 @@ div.f.alt-row .hint { font-weight: 400; }
 .chip.seat-chip { font-weight: 600; border: 1px solid var(--line-strong); }
 .chip.seat-chip.num { min-width: 46px; text-align: center; }
 .chip.seat-chip.on { outline: 3px solid var(--accent); outline-offset: 1px; }
-.stepper { display: inline-flex; align-items: center; gap: 6px; }
-.stepper output { min-width: 22px; text-align: center; font-weight: 700; }
+.count-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.count-row .count-name { flex: 1 1 140px; font-size: 16px; }
+.count-row .count-btns { display: flex; gap: 6px; flex: 0 1 auto; }
+.count-row .count-btns .btn { min-height: 46px; }
 .seating-roster, .seating-sections, .seating-plans { list-style: none; padding: 0; margin: 8px 0; }
 .seating-roster li, .seating-sections li, .seating-plans li { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
 .seating-roster input.rank { width: 70px; flex: 0 0 70px; }
@@ -1723,8 +1725,6 @@ div.f.alt-row .hint { font-weight: 400; }
 .seat-add input { flex: 1 1 140px; }
 .seating-roster select.serves { flex: 1 1 140px; }
 .seating-roster li { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-details.seat-more { margin-top: 16px; }
-details.seat-more summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
 @media (min-width: 760px) {
   .seat-list { grid-template-columns: 1fr 1fr; column-gap: 18px; }
 }

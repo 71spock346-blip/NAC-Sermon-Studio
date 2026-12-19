@@ -243,7 +243,7 @@ function stepIntro() {
   switch (view.section) {
     case 'roster': return t('Type in the names from the roster you were sent: choose the title, type the surname and tap Add.');
     case 'seats': return t('Tap a seat on the picture, or choose a name next to each seat number below.');
-    case 'communion': return t('Tap a striped box on the picture to choose who stands there. Below, choose who opens the cups, who serves which part and who takes the cups.');
+    case 'communion': return t('Below, add or take away serving stations and cups. Tap a striped box on the picture to choose who stands there. Then choose who opens the cups, who serves which part and who takes the cups.');
     case 'plans': return shared ? t('Your changes are already saved on the link. Make the PDF, share it or print it here.') : t('Save the plan, then make the PDF or print it. You can also send it to others with a link.');
     default: return t('This is where the church building is drawn. You only need it for a new congregation, or when the building changes.');
   }
@@ -392,7 +392,10 @@ function stationSheet(key) {
     }));
   }
   s.body.append(chips);
-  if (val) s.body.append(el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: t('Clear station'), onclick: () => { setStation(key, ''); s.close(); } })]));
+  s.body.append(el('div', { class: 'row' }, [
+    val ? el('button', { class: 'btn ghost', type: 'button', text: t('Clear station'), onclick: () => { setStation(key, ''); s.close(); } }) : '',
+    el('button', { class: 'btn ghost danger', type: 'button', text: t('Take this station away'), onclick: async () => { if (await removeStation(g, idx)) s.close(); } }),
+  ]));
 }
 
 /* ------------------------------------------------------------- sections */
@@ -447,13 +450,79 @@ function numSelect(value, onchange, label) {
   return sel;
 }
 
-function stepper(label, value, max, onDelta) {
-  return el('span', { class: 'stepper', role: 'group', 'aria-label': label }, [
-    el('span', { class: 'muted small', text: label }),
-    el('button', { class: 'btn ghost small', type: 'button', text: '−', 'aria-label': t('Fewer') + ' ' + label, disabled: value <= 0 ? '' : null, onclick: () => onDelta(-1) }),
-    el('output', { text: String(value) }),
-    el('button', { class: 'btn ghost small', type: 'button', text: '+', 'aria-label': t('More') + ' ' + label, disabled: value >= max ? '' : null, onclick: () => onDelta(1) }),
+/**
+ * One line of the "how many" controls: the name, how many there are, and two
+ * plain buttons, "Take one away" and "Add one", big enough for a thumb.
+ */
+function countRow(label, count, max, onLess, onMore, noun) {
+  return el('div', { class: 'count-row', role: 'group', 'aria-label': label }, [
+    el('div', { class: 'count-name' }, [el('b', { text: label }), el('span', { class: 'muted', text: ' · ' + noun(count) })]),
+    el('div', { class: 'count-btns' }, [
+      el('button', { class: 'btn ghost', type: 'button', text: '− ' + t('Take one away'), 'aria-label': t('Take one away') + ': ' + label, disabled: count <= 0 ? '' : null, onclick: onLess }),
+      el('button', { class: 'btn ghost', type: 'button', text: '+ ' + t('Add one'), 'aria-label': t('Add one') + ': ' + label, disabled: count >= max ? '' : null, onclick: onMore }),
+    ]),
   ]);
+}
+
+/** Who stands at a station, in words that start a sentence: "Seat 12 (Pr. Smith)", or "Seat 12". */
+function standsThere(seat) {
+  const name = draft.seats[seat];
+  return t('Seat {id}', { id: seat }) + (name ? ' (' + name + ')' : '');
+}
+
+/**
+ * Take a serving station away. With no index given it takes the last empty
+ * one in the group, so no one loses their place; if every station has someone,
+ * it asks first about the last one, and says who is free again.
+ */
+async function removeStation(groupId, idx) {
+  const arr = draft.stations[groupId] = draft.stations[groupId] || [];
+  if (!arr.length) return false;
+  if (idx == null) { idx = arr.lastIndexOf(''); if (idx < 0) idx = arr.length - 1; }
+  const group = (currentLayout().stationGroups || []).find(x => x.id === groupId);
+  const label = group ? group.label : groupId;
+  const who = arr[idx] || '';
+  if (who && !(await confirmBox(t('{who} stands at this station ({group}). Take the station away? They stay in their seat.', { who: standsThere(who), group: label }), t('Take it away'), true))) return false;
+  arr.splice(idx, 1);
+  view.selected = null; saveDraft(); drawPlan(); drawSection(); refreshSaveState();
+  toast(who ? t('Station taken away. {who} no longer stands at a station.', { who: standsThere(who) }) : t('Station taken away.'));
+  return true;
+}
+
+function addStation(groupId) {
+  const arr = draft.stations[groupId] = draft.stations[groupId] || [];
+  if (arr.length >= Layout.MAX_STATIONS) return;
+  arr.push('');
+  view.selected = null; saveDraft(); drawPlan(); drawSection(); refreshSaveState();
+}
+
+/** Serving stations and cups: how many there are, out in the open at the top of step 3. */
+function stationsAndCups() {
+  const out = [el('h3', { class: 'step-head', text: t('Serving stations') })];
+  const groups = currentLayout().stationGroups || [];
+  if (!groups.length) {
+    out.push(el('p', { class: 'muted small', text: shared ? t('This drawing of the building has no places for serving stations.') : t('This drawing of the building has no places for serving stations. You can add them under Change the drawing of the building, in step 4.') }));
+  } else {
+    out.push(el('p', { class: 'muted small', text: t('Add a station or take one away. Then tap a striped box on the picture to choose who stands there.') }));
+    for (const g of groups) {
+      const arr = draft.stations[g.id] = draft.stations[g.id] || [];
+      out.push(countRow(g.label, arr.length, Layout.MAX_STATIONS, () => removeStation(g.id), () => addStation(g.id),
+        n => n === 1 ? t('1 station') : t('{n} stations', { n })));
+    }
+    out.push(el('div', { class: 'row' }, [el('button', { class: 'btn ghost small', type: 'button', text: t('Put the stations back as they usually are'), onclick: async () => {
+      const filled = Object.values(draft.stations).some(a => (a || []).some(Boolean));
+      if (filled && !(await confirmBox(t('Put the stations back as they usually are? Who stands at each station is cleared.'), t('Put them back')))) return;
+      draft.stations = Layout.defaultStations(currentLayout()); view.selected = null; saveDraft(); drawPlan(); drawSection(); refreshSaveState();
+    } })]));
+  }
+  draft.cups = draft.cups || { left: 0, right: 0 };
+  out.push(el('h3', { class: 'step-head', text: t('Cups on the altar') }));
+  for (const side of ['left', 'right']) {
+    const set = d => { draft.cups[side] = Layout.clamp((draft.cups[side] || 0) + d, 0, Layout.MAX_CUPS); saveDraft(); drawPlan(); drawSection(); refreshSaveState(); };
+    out.push(countRow(side === 'left' ? t('Left of the altar') : t('Right of the altar'), draft.cups[side] || 0, Layout.MAX_CUPS, () => set(-1), () => set(1),
+      n => n === 1 ? t('1 cup') : t('{n} cups', { n })));
+  }
+  return out;
 }
 
 /**
@@ -510,6 +579,7 @@ function secCommunion(panel) {
     el('td', {}, [el('button', { class: 'icon', type: 'button', title: t('Remove row'), 'aria-label': t('Remove row'), text: '×', onclick: () => { com.pairs.splice(i, 1); saveDraft(); drawSection(); refreshSaveState(); } })]),
   ])));
   const card = el('div', { class: 'card' }, [
+    ...stationsAndCups(),
     ...openersBlock(com),
     el('h3', { class: 'step-head', text: t('Who serves which part') }),
     el('p', { class: 'muted small', text: t('Choose the seat number of the minister, then type the part they serve.') }),
@@ -520,30 +590,6 @@ function secCommunion(panel) {
     com.pairs.length ? el('table', { class: 'grid seating-grid' }, [el('thead', {}, [el('tr', {}, [el('th', { text: t('Takes the cup') }), el('th', { text: t('Takes the inner cup') }), el('th', {})])]), pairs]) : '',
     el('div', { class: 'row' }, [el('button', { class: 'btn ghost', type: 'button', text: '+ ' + t('Add a cup pair'), onclick: () => { com.pairs.push(['', '']); saveDraft(); drawSection(); } })]),
   ]);
-  /* How many stations and cups there are is the same nearly every Sunday, so it is folded away. */
-  const more = el('details', { class: 'seat-more' }, [el('summary', { text: t('Change how many serving stations and cups there are') })]);
-  const stations = el('div', { class: 'row' });
-  for (const g of currentLayout().stationGroups || []) {
-    const arr = draft.stations[g.id] = draft.stations[g.id] || [];
-    stations.append(stepper(g.label, arr.length, Layout.MAX_STATIONS, d => {
-      if (d > 0) arr.push(''); else arr.pop();
-      view.selected = null; saveDraft(); drawPlan(); drawSection(); refreshSaveState();
-    }));
-  }
-  more.append(el('h3', { class: 'eyebrow', style: 'margin-top:8px', text: t('Serving stations on the plan') }), stations,
-    el('div', { class: 'row' }, [el('button', { class: 'btn ghost small', type: 'button', text: t('Put the stations back as they usually are'), onclick: () => { draft.stations = Layout.defaultStations(currentLayout()); saveDraft(); drawPlan(); drawSection(); refreshSaveState(); } })]));
-  const cups = el('div', { class: 'row' });
-  draft.cups = draft.cups || { left: 0, right: 0 };
-  for (const side of ['left', 'right']) {
-    cups.append(stepper(side === 'left' ? t('Left of the altar') : t('Right of the altar'), draft.cups[side] || 0, Layout.MAX_CUPS, d => {
-      draft.cups[side] = Layout.clamp((draft.cups[side] || 0) + d, 0, Layout.MAX_CUPS);
-      saveDraft(); drawPlan(); drawSection(); refreshSaveState();
-    }));
-  }
-  more.append(el('h3', { class: 'eyebrow', style: 'margin-top:14px', text: t('Cups on the altar') }), cups);
-  if (view.moreOpen) more.open = true;
-  more.addEventListener('toggle', () => { view.moreOpen = more.open; });
-  card.append(more);
   panel.append(card);
 }
 
