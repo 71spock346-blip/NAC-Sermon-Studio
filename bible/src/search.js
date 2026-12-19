@@ -254,7 +254,7 @@ function counts(res) {
  * which has the parts of the Bible and the books, each with the verses it
  * holds. Emptied, or with All books, the whole Bible is searched again.
  */
-function bookBox({ where, place, lang, per }, go) {
+function bookBox({ where, name, lang, per }, go) {
   const names = lang === 'af' ? GROUPS_AF : GROUPS;
   const count = n => (n ? tn(n, '{n} verse', '{n} verses') : '');
   const options = el('datalist', { id: 'found-books' });
@@ -264,7 +264,7 @@ function bookBox({ where, place, lang, per }, go) {
   for (const b of BOOKS) {
     if (b.group !== 'ap' || per[b.id]) options.append(el('option', { value: bookName(b.id, lang), label: count(per[b.id]) || null }));
   }
-  const input = el('input', { id: 'found-book-name', type: 'search', list: 'found-books', value: place, placeholder: t('All books'),
+  const input = el('input', { id: 'found-book-name', type: 'search', list: 'found-books', value: name, placeholder: t('All books'),
     'aria-label': t('Search in one book: type its name or choose it'), title: t('Search in one book: type its name or choose it'),
     enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const said = el('p', { class: 'error small found-where-error', role: 'status', hidden: true });
@@ -297,7 +297,7 @@ function show(box, res, { q, where, back }) {
 
   // ---- where the search was narrowed to (run: the built-in and pasted texts are searched there; API.Bible searches there itself)
   where = res.where || 'all';
-  const place = where === 'all' ? '' : placeName(where, lang);
+  const area = where === 'all' ? '' : placeName(where, lang);   // not `place`: that name is the list's scroll memory (above)
   const hits = out.hits.slice();   // API.Bible's next verses are added to it
   const total = res.api ? res.total : hits.length;
 
@@ -309,10 +309,10 @@ function show(box, res, { q, where, back }) {
     return term.exact ? `"${term.typed}"` : f ? f.used[0] : term.typed;
   }).join(' ') || asked;
   const named = res.api ? res.words : out.kind === 'all' ? searched : asked;   // the words as the heading names them, and the reader's link back to this list
-  const heading = place
-    ? (out.kind === 'all' ? tn(total, '{n} verse in {place} with “{q}”', '{n} verses in {place} with “{q}”', { q: named, place })
-      : out.kind === 'closest' ? t('No verse in {place} has all the words of “{q}”', { q: named, place })
-      : t('No verse found in {place} for “{q}”', { q: named, place }))
+  const heading = area
+    ? (out.kind === 'all' ? tn(total, '{n} verse in {place} with “{q}”', '{n} verses in {place} with “{q}”', { q: named, place: area })
+      : out.kind === 'closest' ? t('No verse in {place} has all the words of “{q}”', { q: named, place: area })
+      : t('No verse found in {place} for “{q}”', { q: named, place: area }))
     : out.kind === 'all' ? tn(total, '{n} verse with “{q}”', '{n} verses with “{q}”', { q: named })
     : out.kind === 'closest' ? t('No verse has all the words of “{q}”', { q: named })
     : t('No verse found for “{q}”', { q: named });
@@ -336,7 +336,7 @@ function show(box, res, { q, where, back }) {
       t('Settings → Offline saves the whole Bible on this device.'), 'found-note');
   }
   if (out.kind === 'closest') note(t('These verses have most of the words.'), 'found-note');
-  const elsewhere = place && out.kind !== 'all' && res.whole && res.whole.kind === 'all' ? res.whole.hits.length : 0;
+  const elsewhere = area && out.kind !== 'all' && res.whole && res.whole.kind === 'all' ? res.whole.hits.length : 0;
   if (elsewhere) {
     note(tn(elsewhere, 'The whole Bible has {n} verse with these words. Choose All books to see it.', 'The whole Bible has {n} verses with these words. Choose All books to see them.'), 'found-note');
   }
@@ -364,7 +364,7 @@ function show(box, res, { q, where, back }) {
 
   // ---- which book: typed or chosen from the list, which says how many verses each book has; empty is every book
   const go = w => location.replace(hrefOf(q, w));
-  if (!res.nothing && !empty) box.append(bookBox({ where, place, lang, per: counts(res) }, go));
+  if (!res.nothing && !empty) box.append(bookBox({ where, name: area, lang, per: counts(res) }, go));
 
   // ---- the verses, fifty at a time
   const body = el('div', { class: 'found-body size-' + (state.settings.fontSize || 'm') });
